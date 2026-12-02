@@ -15,7 +15,7 @@
  *
  *   Method 1 - Environment Variable (quick):
  *     export SYNTHETIC_API_KEY="syn_..."
- *     pi -e ./synthetic-provider.ts
+ *     pi -e .
  *
  *   Method 2 - Auth Storage (persistent, secure):
  *     # Add to ~/.pi/agent/auth.json:
@@ -25,7 +25,7 @@
  *         "key": "syn_your_api_key_here"
  *       }
  *     }
- *     pi -e ./synthetic-provider.ts
+ *     pi -e .
  *
  * Usage:
  *   # List available models
@@ -45,11 +45,11 @@
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { getSyntheticApiKey, hasSyntheticApiKey } from "./auth.js";
+import { getSyntheticApiKey } from "./auth.js";
 import { registerSyntheticModelsCommand } from "./commands/synthetic-models.js";
 import { registerSyntheticQuotaCommand } from "./commands/synthetic-quota.js";
 import { AUTH_JSON_PATH, SYNTHETIC_API_BASE_URL, SYNTHETIC_MODELS_FETCH_TIMEOUT_MS } from "./config.js";
-import { fetchSyntheticModels } from "./models.js";
+import { fetchSyntheticModelsWithSource } from "./models.js";
 
 // Re-export public API for tests and consumers
 export { parsePrice } from "./formatting.js";
@@ -66,29 +66,30 @@ export {
 } from "./quota.js";
 
 export default async function (pi: ExtensionAPI) {
-	const startupModels = await fetchSyntheticModels(undefined, { timeoutMs: SYNTHETIC_MODELS_FETCH_TIMEOUT_MS });
+	const startupResult = await fetchSyntheticModelsWithSource(undefined, {
+		timeoutMs: SYNTHETIC_MODELS_FETCH_TIMEOUT_MS,
+	});
+	let hasLiveCatalog = startupResult.source === "live";
 
 	// Register provider during extension loading with live models, falling back
-	// inside fetchSyntheticModels() if the API is unavailable, slow, or empty.
-	// pi.registerProvider() during loading is queued and applied during
-	// runner.initialize(). Registrations in event handlers (e.g., session_start)
-	// are queued but never flushed, so the initial registration must happen here.
+	// inside fetchSyntheticModelsWithSource() if the API is unavailable, slow, or empty.
+	// Registering here ensures saved defaults and scoped/CLI models resolve during startup;
+	// session_start refreshes the live registration dynamically afterwards.
 	pi.registerProvider("synthetic", {
 		baseUrl: SYNTHETIC_API_BASE_URL,
 		apiKey: "$SYNTHETIC_API_KEY",
 		api: "openai-completions",
-		models: startupModels,
+		models: startupResult.models,
 	});
 
 	// After session starts, refresh models from the API and update the runtime provider registration.
-	// pi.registerProvider() now takes effect immediately after startup and also
+	// pi.registerProvider() takes effect immediately after startup and also
 	// lets the runtime refresh the current model reference if the provider config
 	// changes beneath an already-selected model.
 	pi.on("session_start", async (_event, ctx) => {
 		const apiKey = await getSyntheticApiKey(ctx);
-		const hasKey = await hasSyntheticApiKey(ctx);
 
-		if (!hasKey) {
+		if (!apiKey) {
 			// Never write to the console with a UI attached: pi's fullscreen renderer
 			// repaints differentially, so stray console output corrupts the frame.
 			if (ctx.hasUI) {
@@ -105,25 +106,35 @@ export default async function (pi: ExtensionAPI) {
 		}
 
 		// Fetch live models and update the runtime provider registration.
-		// fetchSyntheticModels() returns fallback models if the API is unavailable,
-		// slow, or returns no supported models. With a UI attached, fetch
-		// diagnostics must go through it; headless keeps the console defaults.
-		const models = await fetchSyntheticModels(apiKey, {
+		// Only re-register when live discovery succeeds so a transient session_start
+		// outage never downgrades an already-registered live catalog to fallbacks.
+		// With a UI attached, fetch diagnostics must go through it; headless keeps
+		// the console defaults.
+		const refreshed = await fetchSyntheticModelsWithSource(apiKey, {
 			timeoutMs: SYNTHETIC_MODELS_FETCH_TIMEOUT_MS,
+			...(hasLiveCatalog
+				? {
+						emptyCatalogMessage:
+							"[Synthetic Provider] Live model catalog returned no supported models; keeping current models",
+					}
+				: {}),
 			...(ctx.hasUI ? { notify: (message: string, level: "warning" | "error") => ctx.ui.notify(message, level) } : {}),
 		});
 
-		pi.registerProvider("synthetic", {
-			baseUrl: SYNTHETIC_API_BASE_URL,
-			apiKey: "$SYNTHETIC_API_KEY",
-			api: "openai-completions",
-			models,
-		});
+		if (refreshed.source === "live") {
+			hasLiveCatalog = true;
+			pi.registerProvider("synthetic", {
+				baseUrl: SYNTHETIC_API_BASE_URL,
+				apiKey: "$SYNTHETIC_API_KEY",
+				api: "openai-completions",
+				models: refreshed.models,
+			});
+		}
 	});
 
 	// Listen for model selection to provide helpful info
 	pi.on("model_select", async (event, ctx) => {
-		if (event.model.provider === "synthetic") {
+		if (ctx.hasUI && event.model.provider === "synthetic") {
 			const modelName = event.model.name || event.model.id;
 			ctx.ui.notify(`Using Synthetic model: ${modelName}`, "info");
 		}

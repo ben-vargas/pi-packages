@@ -74,14 +74,14 @@ pi --provider synthetic --model hf:moonshotai/Kimi-K3.1-Pro
 
 Models are fetched at startup from the [Synthetic models endpoint](https://dev.synthetic.new/docs/api/models). If the startup fetch fails, times out after three seconds, or returns no supported models, the provider falls back to the following hardcoded defaults:
 
-Prices are $ per million tokens, current as of 2026-11-16.
+Prices are $ per million tokens, current as of 2026-12-02.
 
 | Model | ID | Reasoning | Vision | Context | Max Output | In / Out / Cache |
 |-------|-----|-----------|--------|---------|------------|------------------|
 | **Synthetic Large Text** | `syn:large:text` | Yes | Yes | 524K | 65K | 0.60 / 1.20 / 0.03 |
 | **Synthetic Small Text** | `syn:small:text` | Yes | No | 196K | 65K | 0.10 / 0.50 / 0.02 |
 | **Synthetic Large Vision** | `syn:large:vision` | Yes | Yes | 524K | 65K | 2.00 / 10.00 / 0.20 |
-| **Synthetic Small Vision** | `syn:small:vision` | Yes | Yes | 524K | 65K | 0.60 / 1.20 / 0.03 |
+| **Synthetic Small Vision** | `syn:small:vision` | Yes | Yes | 1024K | 65K | 0.08 / 0.40 / 0.02 |
 | **Infinite Small Vision** | `infinite:small:vision` | Yes | Yes | 524K | 65K | 0.00 / 0.00 / 0.00 |
 | **GLM 5.3** | `hf:zai-org/GLM-5.3` | Yes | No | 524K | 65K | 1.40 / 4.40 / 0.26 |
 | **GLM 5.3 Flash** | `hf:zai-org/GLM-5.3-Flash` | Yes | Yes | 524K | 65K | 0.15 / 0.50 / 0.04 |
@@ -89,15 +89,16 @@ Prices are $ per million tokens, current as of 2026-11-16.
 | **GPT OSS 120B** | `hf:openai/gpt-oss-120b` | Yes | No | 131K | 65K | 0.10 / 0.10 / 0.02 |
 | **Kimi K3.1 Pro** | `hf:moonshotai/Kimi-K3.1-Pro` | Yes | Yes | 524K | 65K | 2.00 / 10.00 / 0.20 |
 | **Qwen 3.8 27B** | `hf:Qwen/Qwen3.8-27B` | Yes | Yes | 262K | 65K | 0.45 / 2.20 / 0.09 |
+| **Inkling 2 Mini** | `hf:thinkingmachines/Inkling-2-Mini` | Yes | Yes | 1024K | 65K | 0.08 / 0.40 / 0.02 |
 | **GLM 4.7 Flash** | `hf:zai-org/GLM-4.7-Flash` | Yes | No | 196K | 65K | 0.10 / 0.50 / 0.02 |
 
-The `syn:*` ids are permalinks that Synthetic re-points as models rotate, so configs using them survive model retirements — `syn:large:text` moved from GLM 5.2 to GLM 5.3-Flash, then DeepSeek V4.1-Flash, then its 10/17 snapshot, and `syn:small:vision` from Qwen 3.6 to Qwen 3.8 and then to DeepSeek V4.1-Flash 10/17. `syn:large:vision` moved from Kimi K3 to Kimi K3.1 Pro. `infinite:small:vision` is a zero-priced route that currently serves DeepSeek V4.1-Flash 10/17; its fallback entry, like the `syn:*` entries, emits no `reasoning_effort`. The `hf:*` ids pin a specific model and break when it is retired.
+The `syn:*` ids are permalinks that Synthetic re-points as models rotate, so configs using them survive model retirements — `syn:large:text` moved from GLM 5.2 to GLM 5.3-Flash, then DeepSeek V4.1-Flash, then its 10/17 snapshot, and `syn:small:vision` moved from Qwen 3.6 to Qwen 3.8, then DeepSeek V4.1-Flash 10/17, and now Inkling 2 Mini. `syn:large:vision` moved from Kimi K3 to Kimi K3.1 Pro. `infinite:small:vision` is a zero-priced route that currently serves DeepSeek V4.1-Flash 10/17; its fallback entry, like the `syn:*` entries, emits no `reasoning_effort`. The `hf:*` ids pin a specific model and break when it is retired.
 
 ### Thinking levels
 
-During live discovery, the extension derives each model's exact pi thinking levels from the catalog's `reasoning_parameters.efforts`. Unsupported levels are hidden instead of being mapped onto values the route does not advertise. This works for pinned `hf:*` ids and for `syn:*` permalinks, so a permalink automatically follows its current target's effort controls when Synthetic re-points it.
+During live discovery, the extension derives each model's exact pi thinking levels from the catalog's `reasoning_parameters.efforts`. Unsupported levels are hidden instead of being mapped onto values the route does not advertise. This works for pinned `hf:*` ids and for `syn:*` / `infinite:*` aliases, so an alias automatically follows its current target's effort controls when Synthetic re-points it.
 
-Kimi K3.1 Pro, GLM 5.3, and GLM 5.3-Flash advertise `low`, `high`, and `max`. They always reason, so `off` is unavailable; pi sends those values unchanged as top-level `reasoning_effort`. Qwen 3.8-27B similarly has no `none` and tops out at `xhigh`. DeepSeek V4.1-Flash 10/17 advertises `none`, `low`, `high`, `xhigh`, and `max`, so only `minimal` and `medium` are hidden. `/synthetic-models` shows the advertised values in the selected model details.
+Kimi K3.1 Pro, GLM 5.3, and GLM 5.3-Flash advertise `low`, `high`, and `max`. They always reason, so `off` is unavailable; pi sends those values unchanged as top-level `reasoning_effort`. Qwen 3.8-27B and Inkling 2 Mini similarly have no `none` and top out at `xhigh`. DeepSeek V4.1-Flash 10/17 advertises `none`, `low`, `high`, `xhigh`, and `max`, so only `minimal` and `medium` are hidden. `/synthetic-models` shows the advertised values in the selected model details.
 
 If the catalog request fails, pinned fallback models use hardcoded snapshots of their last advertised effort lists. Offline permalinks deliberately emit no `reasoning_effort`: without a live row there is no trustworthy way to know what an alias currently targets. Pi still displays its generic `off` through `high` levels for those fallback aliases because they declare `reasoning: true`, but the selections have no effect on the request.
 

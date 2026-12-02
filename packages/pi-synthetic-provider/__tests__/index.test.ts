@@ -7,6 +7,7 @@ const GLM_5_3_MODEL_ID = "hf:zai-org/GLM-5.3";
 const GLM_5_3_FLASH_MODEL_ID = "hf:zai-org/GLM-5.3-Flash";
 const DEEPSEEK_V4_1_FLASH_1017_MODEL_ID = "hf:deepseek-ai/DeepSeek-V4.1-Flash-1017";
 const KIMI_K3_1_PRO_MODEL_ID = "hf:moonshotai/Kimi-K3.1-Pro";
+const INKLING_2_MINI_MODEL_ID = "hf:thinkingmachines/Inkling-2-Mini";
 const NONE_LOW_MEDIUM_HIGH_MAP = {
 	off: "none",
 	minimal: null,
@@ -25,6 +26,15 @@ const LOW_HIGH_MAX_MAP = {
 	xhigh: null,
 	max: "max",
 } as const;
+const LOW_MEDIUM_XHIGH_MAP = {
+	off: null,
+	minimal: null,
+	low: "low",
+	medium: "medium",
+	high: null,
+	xhigh: "xhigh",
+	max: null,
+} as const;
 const REASONING_MODEL_MAPS = {
 	[GLM_5_3_MODEL_ID]: LOW_HIGH_MAX_MAP,
 	[GLM_5_3_FLASH_MODEL_ID]: LOW_HIGH_MAX_MAP,
@@ -40,15 +50,8 @@ const REASONING_MODEL_MAPS = {
 	"hf:zai-org/GLM-4.7-Flash": NONE_LOW_MEDIUM_HIGH_MAP,
 	"hf:openai/gpt-oss-120b": NONE_LOW_MEDIUM_HIGH_MAP,
 	[KIMI_K3_1_PRO_MODEL_ID]: LOW_HIGH_MAX_MAP,
-	"hf:Qwen/Qwen3.8-27B": {
-		off: null,
-		minimal: null,
-		low: "low",
-		medium: "medium",
-		high: null,
-		xhigh: "xhigh",
-		max: null,
-	},
+	"hf:Qwen/Qwen3.8-27B": LOW_MEDIUM_XHIGH_MAP,
+	[INKLING_2_MINI_MODEL_ID]: LOW_MEDIUM_XHIGH_MAP,
 } as const;
 const REASONING_MODEL_EFFORTS = {
 	[GLM_5_3_MODEL_ID]: ["low", "high", "max"],
@@ -58,6 +61,7 @@ const REASONING_MODEL_EFFORTS = {
 	"hf:openai/gpt-oss-120b": ["none", "low", "medium", "high"],
 	[KIMI_K3_1_PRO_MODEL_ID]: ["low", "high", "max"],
 	"hf:Qwen/Qwen3.8-27B": ["low", "medium", "xhigh"],
+	[INKLING_2_MINI_MODEL_ID]: ["low", "medium", "xhigh"],
 } as const;
 const REASONING_MODEL_IDS = Object.keys(REASONING_MODEL_MAPS);
 
@@ -246,12 +250,13 @@ describe("pi-synthetic-provider", () => {
 		});
 	});
 
-	it("resolves syn:* permalink overrides through the catalog target when effort metadata is absent", async () => {
+	it("resolves syn:* and infinite:* alias overrides through the catalog target when effort metadata is absent", async () => {
 		const permalinks = [
 			["syn:large:text", "deepseek-ai/DeepSeek-V4.1-Flash-1017"],
 			["syn:small:text", "zai-org/GLM-4.7-Flash"],
 			["syn:large:vision", "moonshotai/Kimi-K3.1-Pro"],
-			["syn:small:vision", "Qwen/Qwen3.8-27B"],
+			["syn:small:vision", "thinkingmachines/Inkling-2-Mini"],
+			["infinite:small:vision", "deepseek-ai/DeepSeek-V4.1-Flash-1017"],
 		] as const;
 		vi.stubGlobal(
 			"fetch",
@@ -414,6 +419,79 @@ describe("pi-synthetic-provider", () => {
 		}
 	});
 
+	it("does not enable reasoning efforts for empty, unknown, or inherited prototype keys", async () => {
+		const rows = [
+			{ id: "syn:large:text", hugging_face_id: "deepseek-ai/DeepSeek-V4.1-Flash-1017", efforts: [] },
+			{ id: "infinite:small:vision", hugging_face_id: "deepseek-ai/DeepSeek-V4.1-Flash-1017", efforts: ["unknown"] },
+			{ id: "hf:example/proto-efforts", efforts: ["constructor", "toString", "__proto__"] },
+		];
+		vi.stubGlobal(
+			"fetch",
+			vi.fn().mockResolvedValue({
+				ok: true,
+				json: async () => ({
+					data: rows.map((row) => ({
+						id: row.id,
+						name: row.id,
+						...(row.hugging_face_id ? { hugging_face_id: row.hugging_face_id } : {}),
+						always_on: true,
+						supported_features: ["tools", "reasoning"],
+						reasoning_parameters: { efforts: row.efforts },
+						input_modalities: ["text"],
+						context_length: 131072,
+						max_output_length: 65536,
+						pricing: { prompt: "1", completion: "3" },
+					})),
+				}),
+			}),
+		);
+		const mockPi = createMockPi();
+		await syntheticProvider(mockPi as unknown as ExtensionAPI);
+
+		const models = mockPi.registerProvider.mock.calls[0]?.[1].models as SyntheticModelConfig[];
+		for (const row of rows) {
+			const model = models.find((candidate) => candidate.id === row.id);
+			expect(model).toMatchObject({ compat: { supportsReasoningEffort: false } });
+			expect(model?.thinkingLevelMap).toBeUndefined();
+		}
+	});
+
+	it("keeps startup catalog fetch anonymous even when SYNTHETIC_API_KEY is set", async () => {
+		const savedKey = process.env.SYNTHETIC_API_KEY;
+		process.env.SYNTHETIC_API_KEY = "syn_env_key";
+		try {
+			const fetchMock = vi.fn().mockResolvedValue({
+				ok: true,
+				json: async () => ({
+					data: [
+						{
+							id: GLM_5_3_MODEL_ID,
+							name: "zai-org/GLM-5.3",
+							always_on: true,
+							supported_features: ["tools", "reasoning"],
+							input_modalities: ["text"],
+							context_length: 524288,
+							max_output_length: 65536,
+							pricing: { prompt: "1.4", completion: "4.4" },
+						},
+					],
+				}),
+			});
+			vi.stubGlobal("fetch", fetchMock);
+			const mockPi = createMockPi();
+			await syntheticProvider(mockPi as unknown as ExtensionAPI);
+
+			const init = fetchMock.mock.calls[0]?.[1] as { headers?: Record<string, string> };
+			expect(init.headers?.Authorization).toBeUndefined();
+		} finally {
+			if (savedKey !== undefined) {
+				process.env.SYNTHETIC_API_KEY = savedKey;
+			} else {
+				delete process.env.SYNTHETIC_API_KEY;
+			}
+		}
+	});
+
 	it("registers event listeners", async () => {
 		stubModelsFetch();
 		const mockPi = createMockPi();
@@ -506,6 +584,107 @@ describe("pi-synthetic-provider", () => {
 			expect(ctx.ui.notify).not.toHaveBeenCalled();
 			expect(errorSpy).toHaveBeenCalledWith("[Synthetic Provider] Failed to fetch models:", expect.any(Error));
 		});
+
+		it("resolves the provider API key once per session_start", async () => {
+			stubModelsFetch();
+			const mockPi = createMockPi();
+			await syntheticProvider(mockPi as unknown as ExtensionAPI);
+
+			const ctx = createSessionCtx();
+			ctx.modelRegistry.getApiKeyForProvider.mockResolvedValue("syn_stored_key");
+			await getSessionStartHandler(mockPi)(undefined, ctx);
+
+			expect(ctx.modelRegistry.getApiKeyForProvider).toHaveBeenCalledTimes(1);
+			expect(ctx.ui.notify).not.toHaveBeenCalled();
+		});
+
+		it("does not downgrade a live startup catalog when session_start refresh fails", async () => {
+			const fetchMock = vi
+				.fn()
+				.mockResolvedValueOnce({
+					ok: true,
+					json: async () => ({
+						data: [
+							{
+								id: "hf:example/live-only",
+								name: "example/live-only",
+								always_on: true,
+								supported_features: ["tools", "reasoning"],
+								input_modalities: ["text"],
+								context_length: 262144,
+								max_output_length: 65536,
+								pricing: { prompt: "1", completion: "2" },
+							},
+						],
+					}),
+				})
+				.mockRejectedValueOnce(new Error("temporary outage"));
+			vi.stubGlobal("fetch", fetchMock);
+			const mockPi = createMockPi();
+			await syntheticProvider(mockPi as unknown as ExtensionAPI);
+
+			expect(mockPi.registerProvider).toHaveBeenCalledTimes(1);
+			const ctx = createSessionCtx();
+			await getSessionStartHandler(mockPi)(undefined, ctx);
+
+			expect(ctx.ui.notify).toHaveBeenCalledWith(expect.stringContaining("temporary outage"), "error");
+			expect(mockPi.registerProvider).toHaveBeenCalledTimes(1);
+		});
+
+		it("does not downgrade a live startup catalog when session_start refresh returns empty", async () => {
+			const fetchMock = vi
+				.fn()
+				.mockResolvedValueOnce({
+					ok: true,
+					json: async () => ({
+						data: [
+							{
+								id: "hf:example/live-only",
+								name: "example/live-only",
+								always_on: true,
+								supported_features: ["tools", "reasoning"],
+								input_modalities: ["text"],
+								context_length: 262144,
+								max_output_length: 65536,
+								pricing: { prompt: "1", completion: "2" },
+							},
+						],
+					}),
+				})
+				.mockResolvedValueOnce({
+					ok: true,
+					json: async () => ({ data: [] }),
+				});
+			vi.stubGlobal("fetch", fetchMock);
+			const mockPi = createMockPi();
+			await syntheticProvider(mockPi as unknown as ExtensionAPI);
+
+			expect(mockPi.registerProvider).toHaveBeenCalledTimes(1);
+			const ctx = createSessionCtx();
+			await getSessionStartHandler(mockPi)(undefined, ctx);
+
+			expect(ctx.ui.notify).toHaveBeenCalledWith(expect.stringContaining("keeping current models"), "warning");
+			expect(ctx.ui.notify).not.toHaveBeenCalledWith(expect.stringContaining("using fallback models"), "warning");
+			expect(mockPi.registerProvider).toHaveBeenCalledTimes(1);
+		});
+
+		it("guards model_select notifications behind ctx.hasUI", async () => {
+			stubModelsFetch();
+			const mockPi = createMockPi();
+			await syntheticProvider(mockPi as unknown as ExtensionAPI);
+
+			const call = mockPi.on.mock.calls.find(([name]) => name === "model_select");
+			if (!call) throw new Error("model_select handler was not registered");
+			const handler = call[1] as (event: unknown, ctx: unknown) => Promise<void>;
+
+			const headlessCtx = createSessionCtx({ hasUI: false });
+			await handler({ model: { provider: "synthetic", id: GLM_5_3_MODEL_ID, name: "GLM 5.3" } }, headlessCtx);
+			expect(headlessCtx.ui.notify).not.toHaveBeenCalled();
+
+			const uiCtx = createSessionCtx({ hasUI: true });
+			await handler({ model: { provider: "synthetic", id: GLM_5_3_MODEL_ID, name: "GLM 5.3" } }, uiCtx);
+			expect(uiCtx.ui.notify).toHaveBeenCalledWith("Using Synthetic model: GLM 5.3", "info");
+		});
 	});
 
 	it("uses fallback startup models when the live catalog filters to empty", async () => {
@@ -528,9 +707,13 @@ describe("pi-synthetic-provider", () => {
 	it("uses fallback startup models when the live fetch times out", async () => {
 		vi.useFakeTimers();
 		vi.spyOn(console, "error").mockImplementation(() => {});
+		let capturedSignal: AbortSignal | undefined;
 		vi.stubGlobal(
 			"fetch",
-			vi.fn(() => new Promise(() => {})),
+			vi.fn((_url: string, init?: RequestInit) => {
+				capturedSignal = init?.signal ?? undefined;
+				return new Promise(() => {});
+			}),
 		);
 		const mockPi = createMockPi();
 		const init = syntheticProvider(mockPi as unknown as ExtensionAPI);
@@ -538,6 +721,57 @@ describe("pi-synthetic-provider", () => {
 		await vi.advanceTimersByTimeAsync(3000);
 		await init;
 
+		expect(capturedSignal?.aborted).toBe(true);
+		expect(mockPi.registerProvider.mock.calls[0]?.[1].models).toEqual(getFallbackModels());
+	});
+
+	it("times out and aborts when a 200 JSON body stalls past the startup deadline", async () => {
+		vi.useFakeTimers();
+		vi.spyOn(console, "error").mockImplementation(() => {});
+		let capturedSignal: AbortSignal | undefined;
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async (_url: string, init?: RequestInit) => {
+				capturedSignal = init?.signal ?? undefined;
+				return {
+					ok: true,
+					json: () => new Promise(() => {}),
+				};
+			}),
+		);
+		const mockPi = createMockPi();
+		const init = syntheticProvider(mockPi as unknown as ExtensionAPI);
+
+		await vi.advanceTimersByTimeAsync(3000);
+		await init;
+
+		expect(capturedSignal?.aborted).toBe(true);
+		expect(mockPi.registerProvider.mock.calls[0]?.[1].models).toEqual(getFallbackModels());
+	});
+
+	it("times out and aborts when a 503 error body stalls past the startup deadline", async () => {
+		vi.useFakeTimers();
+		vi.spyOn(console, "error").mockImplementation(() => {});
+		let capturedSignal: AbortSignal | undefined;
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async (_url: string, init?: RequestInit) => {
+				capturedSignal = init?.signal ?? undefined;
+				return {
+					ok: false,
+					status: 503,
+					statusText: "Service Unavailable",
+					text: () => new Promise(() => {}),
+				};
+			}),
+		);
+		const mockPi = createMockPi();
+		const init = syntheticProvider(mockPi as unknown as ExtensionAPI);
+
+		await vi.advanceTimersByTimeAsync(3000);
+		await init;
+
+		expect(capturedSignal?.aborted).toBe(true);
 		expect(mockPi.registerProvider.mock.calls[0]?.[1].models).toEqual(getFallbackModels());
 	});
 });
