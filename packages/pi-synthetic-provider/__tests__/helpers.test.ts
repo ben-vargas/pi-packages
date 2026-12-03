@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { fetchJsonWithTimeout } from "../extensions/http.js";
 import {
 	buildProgressBar,
 	formatTimeRemaining,
@@ -15,7 +16,29 @@ describe("pi-synthetic-provider helpers", () => {
 	it("parses prices", () => {
 		expect(parsePrice(undefined)).toBe(0);
 		expect(parsePrice("$0.00000055")).toBeCloseTo(0.55, 6);
+		expect(parsePrice("$0.00000008")).toBeCloseTo(0.08, 6);
+		expect(parsePrice("$0.0000004")).toBeCloseTo(0.4, 6);
+		expect(parsePrice("$8e-8")).toBeCloseTo(0.08, 6);
+		expect(parsePrice("$1.5E-6")).toBeCloseTo(1.5, 6);
+		expect(parsePrice("$.5")).toBeCloseTo(0.5, 6);
 		expect(parsePrice("$1.20")).toBeCloseTo(1.2, 6);
+		expect(parsePrice("$1.20/M")).toBeCloseTo(1.2, 6);
+		expect(parsePrice("$1.20/1M")).toBeCloseTo(1.2, 6);
+		expect(parsePrice("$0.0005/M")).toBeCloseTo(0.0005, 6);
+		expect(parsePrice("$1.20/garbage")).toBe(0);
+		expect(parsePrice("USD 1.20")).toBeCloseTo(1.2, 6);
+		expect(parsePrice("0.001")).toBeCloseTo(0.001, 6);
+		expect(parsePrice("0.000999")).toBeCloseTo(999, 6);
+		expect(parsePrice("0")).toBe(0);
+		expect(parsePrice(".")).toBe(0);
+		expect(parsePrice("-1")).toBe(0);
+		expect(parsePrice("-$0.50")).toBe(0);
+		expect(parsePrice("$1.2.3")).toBe(0);
+		expect(parsePrice("$12abc")).toBe(0);
+		expect(parsePrice("0x10")).toBe(0);
+		expect(parsePrice("$1e999")).toBe(0);
+		expect(parsePrice("Infinity")).toBe(0);
+		expect(parsePrice("NaN")).toBe(0);
 	});
 
 	it("provides fallback models", () => {
@@ -34,6 +57,7 @@ describe("pi-synthetic-provider helpers", () => {
 			"hf:deepseek-ai/DeepSeek-V4.1-Flash-1017",
 			"hf:moonshotai/Kimi-K3.1-Pro",
 			"hf:Qwen/Qwen3.8-27B",
+			"hf:thinkingmachines/Inkling-2-Mini",
 			"hf:zai-org/GLM-4.7-Flash",
 		]);
 
@@ -77,6 +101,11 @@ describe("pi-synthetic-provider helpers", () => {
 			input: ["text", "image"],
 			cost: { input: 2, output: 10, cacheRead: 0.2 },
 		});
+		expect(models.find((model) => model.id === "hf:thinkingmachines/Inkling-2-Mini")).toMatchObject({
+			contextWindow: 1024000,
+			input: ["text", "image"],
+			cost: { input: 0.08, output: 0.4, cacheRead: 0.02 },
+		});
 		// syn:large:vision was re-pointed from Kimi K3 to Kimi K3.1 Pro.
 		expect(models.find((model) => model.id === "syn:large:vision")).toMatchObject({
 			contextWindow: 524288,
@@ -88,11 +117,11 @@ describe("pi-synthetic-provider helpers", () => {
 			input: ["text", "image"],
 			cost: { input: 0.6, output: 1.2, cacheRead: 0.03 },
 		});
-		// syn:small:vision was re-pointed from Qwen 3.8-27B to DeepSeek V4.1-Flash 10/17.
+		// syn:small:vision was re-pointed from DeepSeek V4.1-Flash 10/17 to Inkling 2 Mini.
 		expect(models.find((model) => model.id === "syn:small:vision")).toMatchObject({
-			contextWindow: 524288,
+			contextWindow: 1024000,
 			input: ["text", "image"],
-			cost: { input: 0.6, output: 1.2, cacheRead: 0.03 },
+			cost: { input: 0.08, output: 0.4, cacheRead: 0.02 },
 		});
 		expect(models.find((model) => model.id === "infinite:small:vision")).toMatchObject({
 			contextWindow: 524288,
@@ -121,13 +150,13 @@ describe("pi-synthetic-provider helpers", () => {
 	it("matches the live catalog price for every fallback model", () => {
 		// Exact expected values, not merely cacheRead < input: the bug being guarded
 		// against set cacheRead equal to input, and a too-low wrong value would still
-		// satisfy an inequality. Sourced from input_cache_reads in the 2026-11-16
+		// satisfy an inequality. Sourced from input_cache_reads in the 2026-12-02
 		// catalog pull.
 		const expected: Record<string, { input: number; output: number; cacheRead: number }> = {
 			"syn:large:text": { input: 0.6, output: 1.2, cacheRead: 0.03 },
 			"syn:small:text": { input: 0.1, output: 0.5, cacheRead: 0.02 },
 			"syn:large:vision": { input: 2, output: 10, cacheRead: 0.2 },
-			"syn:small:vision": { input: 0.6, output: 1.2, cacheRead: 0.03 },
+			"syn:small:vision": { input: 0.08, output: 0.4, cacheRead: 0.02 },
 			"infinite:small:vision": { input: 0, output: 0, cacheRead: 0 },
 			"hf:openai/gpt-oss-120b": { input: 0.1, output: 0.1, cacheRead: 0.02 },
 			"hf:zai-org/GLM-5.3": { input: 1.4, output: 4.4, cacheRead: 0.26 },
@@ -135,6 +164,7 @@ describe("pi-synthetic-provider helpers", () => {
 			"hf:deepseek-ai/DeepSeek-V4.1-Flash-1017": { input: 0.6, output: 1.2, cacheRead: 0.03 },
 			"hf:moonshotai/Kimi-K3.1-Pro": { input: 2, output: 10, cacheRead: 0.2 },
 			"hf:Qwen/Qwen3.8-27B": { input: 0.45, output: 2.2, cacheRead: 0.09 },
+			"hf:thinkingmachines/Inkling-2-Mini": { input: 0.08, output: 0.4, cacheRead: 0.02 },
 			"hf:zai-org/GLM-4.7-Flash": { input: 0.1, output: 0.5, cacheRead: 0.02 },
 		};
 
@@ -186,6 +216,10 @@ describe("pi-synthetic-provider helpers", () => {
 			["hf:moonshotai/Kimi-K3.1-Pro", lowHighMax],
 			[
 				"hf:Qwen/Qwen3.8-27B",
+				{ off: null, minimal: null, low: "low", medium: "medium", high: null, xhigh: "xhigh", max: null },
+			],
+			[
+				"hf:thinkingmachines/Inkling-2-Mini",
 				{ off: null, minimal: null, low: "low", medium: "medium", high: null, xhigh: "xhigh", max: null },
 			],
 		] as const;
@@ -242,6 +276,12 @@ describe("quota helpers", () => {
 			const { percent } = buildProgressBar(10, 0, 10);
 			expect(percent).toBe(0);
 		});
+
+		it("clamps negative and non-finite inputs without throwing", () => {
+			expect(buildProgressBar(-10, 100, 10)).toEqual({ bar: "░".repeat(10), percent: 0 });
+			expect(buildProgressBar(Number.NaN, 100, 10)).toEqual({ bar: "░".repeat(10), percent: 0 });
+			expect(buildProgressBar(10, Number.POSITIVE_INFINITY, 10)).toEqual({ bar: "░".repeat(10), percent: 0 });
+		});
 	});
 
 	describe("getUsageColor", () => {
@@ -285,6 +325,11 @@ describe("quota helpers", () => {
 		it("returns '< 1m' for very short durations", () => {
 			const nearFuture = new Date(Date.now() + 30_000).toISOString();
 			expect(formatTimeRemaining(nearFuture)).toBe("< 1m");
+		});
+
+		it("returns 'n/a' for invalid or empty dates", () => {
+			expect(formatTimeRemaining("")).toBe("n/a");
+			expect(formatTimeRemaining("not-a-date")).toBe("n/a");
 		});
 	});
 
@@ -389,5 +434,76 @@ describe("quota helpers", () => {
 				}),
 			).toBe(false);
 		});
+	});
+});
+
+describe("fetchJsonWithTimeout", () => {
+	afterEach(() => {
+		vi.useRealTimers();
+		vi.unstubAllGlobals();
+	});
+
+	it("clears the timeout timer on success and on non-OK HTTP responses", async () => {
+		vi.useFakeTimers();
+		vi.stubGlobal(
+			"fetch",
+			vi
+				.fn()
+				.mockResolvedValueOnce({ ok: true, json: async () => ({ ok: true }) })
+				.mockResolvedValueOnce({
+					ok: false,
+					status: 502,
+					statusText: "Bad Gateway",
+					text: async () => "upstream error",
+				}),
+		);
+
+		await expect(fetchJsonWithTimeout("https://example.test", {}, { timeoutMs: 5000, label: "test" })).resolves.toEqual(
+			{ ok: true },
+		);
+		expect(vi.getTimerCount()).toBe(0);
+
+		await expect(fetchJsonWithTimeout("https://example.test", {}, { timeoutMs: 5000, label: "test" })).rejects.toThrow(
+			"Failed to fetch test: 502 Bad Gateway - upstream error",
+		);
+		expect(vi.getTimerCount()).toBe(0);
+	});
+
+	it("honors a pre-aborted caller signal even when timeoutMs is set", async () => {
+		const fetchSpy = vi.fn();
+		vi.stubGlobal("fetch", fetchSpy);
+
+		const caller = new AbortController();
+		caller.abort(new Error("caller cancelled"));
+
+		await expect(
+			fetchJsonWithTimeout("https://example.test", { signal: caller.signal }, { timeoutMs: 5000, label: "test" }),
+		).rejects.toThrow("caller cancelled");
+		expect(fetchSpy).not.toHaveBeenCalled();
+	});
+
+	it("composes a mid-flight caller abort with timeoutMs", async () => {
+		vi.useFakeTimers();
+		let downstreamSignal: AbortSignal | undefined;
+		vi.stubGlobal(
+			"fetch",
+			vi.fn((_url: string, init?: RequestInit) => {
+				downstreamSignal = init?.signal ?? undefined;
+				return new Promise(() => {});
+			}),
+		);
+
+		const caller = new AbortController();
+		const pending = fetchJsonWithTimeout(
+			"https://example.test",
+			{ signal: caller.signal },
+			{ timeoutMs: 5000, label: "test" },
+		);
+
+		caller.abort(new Error("aborted mid-flight"));
+
+		await expect(pending).rejects.toThrow("aborted mid-flight");
+		expect(downstreamSignal?.aborted).toBe(true);
+		expect(vi.getTimerCount()).toBe(0);
 	});
 });

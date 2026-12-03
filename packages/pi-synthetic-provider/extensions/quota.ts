@@ -2,36 +2,47 @@
  * Quota API fetching and display helpers for the Synthetic provider.
  */
 
-import { SYNTHETIC_QUOTAS_ENDPOINT } from "./config.js";
+import { SYNTHETIC_COMMAND_FETCH_TIMEOUT_MS, SYNTHETIC_QUOTAS_ENDPOINT } from "./config.js";
+import { fetchJsonWithTimeout } from "./http.js";
 import type { QuotaBucket, SyntheticQuotaResponse } from "./types.js";
+
+export interface FetchSyntheticQuotaOptions {
+	timeoutMs?: number;
+}
 
 /**
  * Fetch quota information from the Synthetic API.
- * Requires an API key (returns null if not provided).
+ * Requires an API key and throws on HTTP, network, or timeout errors.
  */
-export async function fetchSyntheticQuota(apiKey: string): Promise<SyntheticQuotaResponse> {
-	const response = await fetch(SYNTHETIC_QUOTAS_ENDPOINT, {
-		headers: {
-			Authorization: `Bearer ${apiKey}`,
-			Accept: "application/json",
+export async function fetchSyntheticQuota(
+	apiKey: string,
+	options: FetchSyntheticQuotaOptions = {},
+): Promise<SyntheticQuotaResponse> {
+	const timeoutMs = options.timeoutMs ?? SYNTHETIC_COMMAND_FETCH_TIMEOUT_MS;
+	return fetchJsonWithTimeout<SyntheticQuotaResponse>(
+		SYNTHETIC_QUOTAS_ENDPOINT,
+		{
+			headers: {
+				Authorization: `Bearer ${apiKey}`,
+				Accept: "application/json",
+			},
 		},
-	});
-
-	if (!response.ok) {
-		const errorText = await response.text();
-		throw new Error(`Quota API error: ${response.status} ${response.statusText} - ${errorText}`);
-	}
-
-	return (await response.json()) as SyntheticQuotaResponse;
+		{
+			timeoutMs,
+			label: "Synthetic quota",
+			formatHttpError: (status, statusText, body) => `Quota API error: ${status} ${statusText} - ${body}`,
+		},
+	);
 }
 
 /**
  * Format a time remaining string from a renewal date.
- * Returns e.g. "2h 14m", "45m", "< 1m"
+ * Returns e.g. "2h 14m", "45m", "< 1m", "now", or "n/a" for invalid dates.
  */
 export function formatTimeRemaining(renewsAt: string): string {
 	const now = Date.now();
 	const renewalTime = new Date(renewsAt).getTime();
+	if (!Number.isFinite(renewalTime)) return "n/a";
 	const diffMs = renewalTime - now;
 
 	if (diffMs <= 0) return "now";
@@ -52,9 +63,12 @@ export function formatTimeRemaining(renewsAt: string): string {
  * @param barWidth - character width of the bar (excluding brackets)
  */
 export function buildProgressBar(used: number, limit: number, barWidth: number): { bar: string; percent: number } {
-	const percent = limit > 0 ? Math.min((used / limit) * 100, 100) : 0;
-	const filled = Math.round((percent / 100) * barWidth);
-	const empty = barWidth - filled;
+	const safeWidth = Number.isFinite(barWidth) ? Math.max(0, Math.floor(barWidth)) : 0;
+	const rawPercent =
+		Number.isFinite(used) && Number.isFinite(limit) && limit > 0 ? Math.max(0, (used / limit) * 100) : 0;
+	const percent = Math.min(rawPercent, 100);
+	const filled = Math.round((percent / 100) * safeWidth);
+	const empty = Math.max(0, safeWidth - filled);
 	const bar = `${"█".repeat(filled)}${"░".repeat(empty)}`;
 	return { bar, percent };
 }

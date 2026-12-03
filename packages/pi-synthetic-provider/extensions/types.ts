@@ -6,6 +6,7 @@ export interface SyntheticModel {
 	id: string;
 	hugging_face_id: string;
 	name: string;
+	alias_of?: string | null;
 	input_modalities: string[];
 	output_modalities: string[];
 	context_length: number;

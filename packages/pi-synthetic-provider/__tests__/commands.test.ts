@@ -23,6 +23,7 @@ interface MockText {
 
 let lastSelectList: MockSelectList | null = null;
 let lastDetailsText: MockText | null = null;
+let createdTexts: string[] = [];
 
 vi.mock("@earendil-works/pi-tui", async (importOriginal) => {
 	const original = await importOriginal<typeof import("@earendil-works/pi-tui")>();
@@ -42,6 +43,7 @@ vi.mock("@earendil-works/pi-tui", async (importOriginal) => {
 	class MockTextImpl {
 		setText = vi.fn();
 		constructor(initialText: string) {
+			createdTexts.push(initialText);
 			if (initialText === "") lastDetailsText = this;
 		}
 	}
@@ -190,8 +192,10 @@ describe("/synthetic-models command", () => {
 		vi.stubGlobal("fetch", vi.fn());
 		lastSelectList = null;
 		lastDetailsText = null;
+		createdTexts = [];
 	});
 	afterEach(() => {
+		vi.useRealTimers();
 		vi.unstubAllGlobals();
 	});
 
@@ -313,7 +317,94 @@ describe("/synthetic-models command", () => {
 		expect(doneFn).not.toHaveBeenCalled();
 	});
 
-	it("onSelect warns when model is not in registry", async () => {
+	it("shows Alias of in details and keeps the route id as selection key", async () => {
+		const mockPi = createMockPi();
+		mockPi.setModel.mockResolvedValue(true);
+		registerSyntheticModelsCommand(mockPi as unknown as ExtensionAPI);
+		const handler = getHandler(mockPi, "synthetic-models");
+
+		vi.mocked(fetch).mockResolvedValue({
+			ok: true,
+			json: vi.fn().mockResolvedValue({
+				data: [
+					{
+						id: "syn:small:vision",
+						hugging_face_id: "thinkingmachines/Inkling-2-Mini",
+						name: "syn:small:vision",
+						alias_of: "Inkling 2 Mini",
+						input_modalities: ["text", "image"],
+						output_modalities: ["text"],
+						context_length: 1024000,
+						max_output_length: 65536,
+						pricing: { prompt: "$0.00000008", completion: "$0.0000004", input_cache_reads: "$0.00000002" },
+						supported_features: ["tools", "reasoning"],
+						reasoning_parameters: { efforts: ["low", "medium", "xhigh"] },
+						always_on: true,
+						provider: "synthetic",
+					},
+				],
+			}),
+		} as unknown as Response);
+
+		const { customFn, doneFn } = createCapturingCustomMock();
+		const ctx = createMockCtx({}, customFn);
+		ctx.modelRegistry.find.mockReturnValue({ id: "syn:small:vision", provider: "synthetic" });
+		await handler("", ctx);
+
+		if (!lastDetailsText) throw new Error("Details text was not created");
+		expect(lastDetailsText.setText).toHaveBeenCalledWith(expect.stringContaining("Alias of: Inkling 2 Mini"));
+
+		lastSelectList?.onSelect?.({ value: "synthetic:syn:small:vision" });
+		await vi.waitFor(() => {
+			expect(ctx.modelRegistry.find).toHaveBeenCalledWith("synthetic", "syn:small:vision");
+			expect(mockPi.setModel).toHaveBeenCalled();
+		});
+		expect(doneFn).toHaveBeenCalledTimes(1);
+	});
+
+	it("onSelect catches setModel rejections, keeps overlay open, and blocks double-Enter", async () => {
+		const mockPi = createMockPi();
+		let rejectFirst!: (reason?: unknown) => void;
+		mockPi.setModel
+			.mockImplementationOnce(
+				() =>
+					new Promise<boolean>((_resolve, reject) => {
+						rejectFirst = reject;
+					}),
+			)
+			.mockResolvedValueOnce(true);
+		registerSyntheticModelsCommand(mockPi as unknown as ExtensionAPI);
+		const handler = getHandler(mockPi, "synthetic-models");
+
+		vi.mocked(fetch).mockResolvedValue(SINGLE_MODEL_RESPONSE as unknown as Response);
+
+		const { customFn, doneFn } = createCapturingCustomMock();
+		const ctx = createMockCtx({}, customFn);
+		ctx.modelRegistry.find.mockReturnValue({ id: "hf:test/model", provider: "synthetic" });
+		await handler("", ctx);
+
+		// Press Enter twice while the first setModel promise is still pending; Esc is also blocked mid-switch
+		lastSelectList?.onSelect?.({ value: "synthetic:hf:test/model" });
+		lastSelectList?.onSelect?.({ value: "synthetic:hf:test/model" });
+		lastSelectList?.onCancel?.();
+		expect(mockPi.setModel).toHaveBeenCalledTimes(1);
+		expect(doneFn).not.toHaveBeenCalled();
+
+		rejectFirst(new Error("switch failed"));
+		await vi.waitFor(() => {
+			expect(ctx.ui.notify).toHaveBeenCalledWith(expect.stringContaining("switch failed"), "error");
+		});
+		expect(doneFn).not.toHaveBeenCalled();
+
+		// Overlay remains usable for a subsequent selection
+		lastSelectList?.onSelect?.({ value: "synthetic:hf:test/model" });
+		await vi.waitFor(() => {
+			expect(doneFn).toHaveBeenCalledTimes(1);
+		});
+		expect(mockPi.setModel).toHaveBeenCalledTimes(2);
+	});
+
+	it("onSelect warns with /reload when a tools-capable model is not in registry", async () => {
 		const mockPi = createMockPi();
 		registerSyntheticModelsCommand(mockPi as unknown as ExtensionAPI);
 		const handler = getHandler(mockPi, "synthetic-models");
@@ -328,10 +419,94 @@ describe("/synthetic-models command", () => {
 		lastSelectList?.onSelect?.({ value: "synthetic:hf:test/model" });
 
 		await vi.waitFor(() => {
-			expect(ctx.ui.notify).toHaveBeenCalledWith(expect.stringContaining("not currently registered"), "warning");
+			expect(ctx.ui.notify).toHaveBeenCalledWith(expect.stringContaining("/reload"), "warning");
 		});
 
 		expect(mockPi.setModel).not.toHaveBeenCalled();
+	});
+
+	it("onSelect rejects a non-tools live model even if a stale registry entry exists", async () => {
+		const mockPi = createMockPi();
+		registerSyntheticModelsCommand(mockPi as unknown as ExtensionAPI);
+		const handler = getHandler(mockPi, "synthetic-models");
+
+		vi.mocked(fetch).mockResolvedValue({
+			ok: true,
+			json: vi.fn().mockResolvedValue({
+				data: [
+					{
+						id: "hf:test/no-tools",
+						hugging_face_id: "test/no-tools",
+						name: "No Tools Model",
+						input_modalities: ["text"],
+						output_modalities: ["text"],
+						context_length: 128000,
+						max_output_length: 32768,
+						pricing: { prompt: "$0.001", completion: "$0.002" },
+						supported_features: ["reasoning"],
+						always_on: true,
+						provider: "synthetic",
+					},
+				],
+			}),
+		} as unknown as Response);
+
+		const { customFn } = createCapturingCustomMock();
+		const ctx = createMockCtx({}, customFn);
+		ctx.modelRegistry.find.mockReturnValue({ id: "hf:test/no-tools", provider: "synthetic" });
+		await handler("", ctx);
+
+		lastSelectList?.onSelect?.({ value: "synthetic:hf:test/no-tools" });
+
+		await vi.waitFor(() => {
+			expect(ctx.ui.notify).toHaveBeenCalledWith(expect.stringContaining("unsupported for tools"), "warning");
+		});
+
+		expect(mockPi.setModel).not.toHaveBeenCalled();
+	});
+
+	it("reports HTTP errors without doubling the prefix or dumping HTML bodies", async () => {
+		const mockPi = createMockPi();
+		registerSyntheticModelsCommand(mockPi as unknown as ExtensionAPI);
+		const handler = getHandler(mockPi, "synthetic-models");
+
+		vi.mocked(fetch).mockResolvedValue({
+			ok: false,
+			status: 502,
+			statusText: "Bad Gateway",
+			text: vi.fn().mockResolvedValue("<html><body>502 Bad Gateway</body></html>"),
+		} as unknown as Response);
+
+		const ctx = createMockCtx();
+		await handler("", ctx);
+
+		expect(ctx.ui.notify).toHaveBeenCalledWith("Failed to fetch models: API error: 502 Bad Gateway", "error");
+		expect(ctx.ui.custom).not.toHaveBeenCalled();
+	});
+
+	it("times out after 10 seconds when the catalog body stalls", async () => {
+		vi.useFakeTimers();
+		const mockPi = createMockPi();
+		registerSyntheticModelsCommand(mockPi as unknown as ExtensionAPI);
+		const handler = getHandler(mockPi, "synthetic-models");
+
+		let capturedSignal: AbortSignal | undefined;
+		vi.mocked(fetch).mockImplementation((async (_url: string | URL | Request, init?: RequestInit) => {
+			capturedSignal = init?.signal ?? undefined;
+			return {
+				ok: true,
+				json: () => new Promise(() => {}),
+			};
+		}) as typeof fetch);
+
+		const ctx = createMockCtx();
+		const pending = handler("", ctx);
+		await vi.advanceTimersByTimeAsync(10_000);
+		await pending;
+
+		expect(capturedSignal?.aborted).toBe(true);
+		expect(ctx.ui.notify).toHaveBeenCalledWith(expect.stringContaining("Timed out fetching Synthetic models"), "error");
+		expect(ctx.ui.custom).not.toHaveBeenCalled();
 	});
 
 	it("warns when no always-on models are returned", async () => {
@@ -377,8 +552,10 @@ describe("/synthetic-quota command", () => {
 	beforeEach(() => {
 		vi.stubGlobal("fetch", vi.fn());
 		savedApiKey = process.env.SYNTHETIC_API_KEY;
+		createdTexts = [];
 	});
 	afterEach(() => {
+		vi.useRealTimers();
 		vi.unstubAllGlobals();
 		if (savedApiKey !== undefined) {
 			process.env.SYNTHETIC_API_KEY = savedApiKey;
@@ -558,6 +735,101 @@ describe("/synthetic-quota command", () => {
 		expect(ctx.ui.custom).toHaveBeenCalledTimes(1);
 		const renderer = getCapturedRenderer();
 		expect(() => renderer.render(80)).not.toThrow();
+	});
+
+	it("labels visible freeToolCalls as Free Tool Calls even when empty toolCallDiscounts is present", async () => {
+		const mockPi = createMockPi();
+		registerSyntheticQuotaCommand(mockPi as unknown as ExtensionAPI);
+		const handler = getHandler(mockPi, "synthetic-quota");
+
+		const mockResponse = {
+			ok: true,
+			json: vi.fn().mockResolvedValue({
+				toolCallDiscounts: { limit: 0, requests: 0, renewsAt: new Date(Date.now() + 3600_000).toISOString() },
+				freeToolCalls: { limit: 100, requests: 5, renewsAt: "invalid-date" },
+			}),
+		};
+		vi.mocked(fetch).mockResolvedValue(mockResponse as unknown as Response);
+
+		const { customFn } = createCapturingCustomMock();
+		const ctx = createMockCtx({}, customFn);
+		await handler("", ctx);
+
+		const allRendered = createdTexts.join("\n");
+		expect(allRendered).toContain("Free Tool Calls");
+		expect(allRendered).not.toContain("Tool Call Discounts");
+		expect(allRendered).toContain("n/a");
+	});
+
+	it("renders empty state when no active quota limits are returned", async () => {
+		const mockPi = createMockPi();
+		registerSyntheticQuotaCommand(mockPi as unknown as ExtensionAPI);
+		const handler = getHandler(mockPi, "synthetic-quota");
+
+		vi.mocked(fetch).mockResolvedValue({
+			ok: true,
+			json: vi.fn().mockResolvedValue({}),
+		} as unknown as Response);
+
+		const { customFn } = createCapturingCustomMock();
+		const ctx = createMockCtx({}, customFn);
+		await handler("", ctx);
+
+		const allRendered = createdTexts.join("\n");
+		expect(allRendered).toContain("No active quota limits reported for this account.");
+		expect(allRendered).not.toContain("Classic quota system");
+	});
+
+	it("renders n/a instead of NaN or 100% used when quota numbers are missing", async () => {
+		const mockPi = createMockPi();
+		registerSyntheticQuotaCommand(mockPi as unknown as ExtensionAPI);
+		const handler = getHandler(mockPi, "synthetic-quota");
+
+		vi.mocked(fetch).mockResolvedValue({
+			ok: true,
+			json: vi.fn().mockResolvedValue({
+				search: {
+					hourly: { limit: 100, renewsAt: new Date(Date.now() + 1800_000).toISOString() },
+				},
+				weeklyTokenLimit: {
+					nextRegenAt: new Date(Date.now() + 3600_000).toISOString(),
+				},
+			}),
+		} as unknown as Response);
+
+		const { customFn } = createCapturingCustomMock();
+		const ctx = createMockCtx({}, customFn);
+		await handler("", ctx);
+
+		const allRendered = createdTexts.join("\n");
+		expect(allRendered).toContain("n/a");
+		expect(allRendered).not.toContain("NaN");
+		expect(allRendered).not.toContain("100.00% used");
+	});
+
+	it("times out after 10 seconds when quota body stalls", async () => {
+		vi.useFakeTimers();
+		const mockPi = createMockPi();
+		registerSyntheticQuotaCommand(mockPi as unknown as ExtensionAPI);
+		const handler = getHandler(mockPi, "synthetic-quota");
+
+		let capturedSignal: AbortSignal | undefined;
+		vi.mocked(fetch).mockImplementation((async (_url: string | URL | Request, init?: RequestInit) => {
+			capturedSignal = init?.signal ?? undefined;
+			return {
+				ok: true,
+				json: () => new Promise(() => {}),
+			};
+		}) as typeof fetch);
+
+		const ctx = createMockCtx();
+		const pending = handler("", ctx);
+		await vi.advanceTimersByTimeAsync(10_000);
+		await pending;
+
+		expect(capturedSignal?.aborted).toBe(true);
+		expect(ctx.ui.notify).toHaveBeenCalledWith(expect.stringContaining("Timed out fetching Synthetic quota"), "error");
+		expect(ctx.ui.custom).not.toHaveBeenCalled();
 	});
 
 	it("shows error notification when quota fetch fails", async () => {

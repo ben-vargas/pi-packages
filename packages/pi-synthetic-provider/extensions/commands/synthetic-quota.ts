@@ -77,26 +77,38 @@ export function registerSyntheticQuotaCommand(pi: ExtensionAPI): void {
 						const renderBucket = (label: string, bucket: QuotaBucket | undefined, icon: string): string[] => {
 							if (!hasVisibleQuotaBucket(bucket)) return [];
 
-							const { bar, percent } = buildProgressBar(bucket.requests, bucket.limit, barWidth);
-							const color = getUsageColor(percent);
-							const remaining = Math.max(0, bucket.limit - bucket.requests);
+							const hasRequests = Number.isFinite(bucket.requests);
+							const hasLimit = Number.isFinite(bucket.limit);
+							const hasValidUsage = hasRequests && hasLimit;
+							const { bar, percent } = hasValidUsage
+								? buildProgressBar(bucket.requests, bucket.limit, barWidth)
+								: buildProgressBar(0, 100, barWidth);
+							const color = hasValidUsage ? getUsageColor(percent) : "muted";
+							const percentText = hasValidUsage ? `${formatPercent(percent)} used` : "n/a";
+							const usedText = hasRequests ? theme.bold(String(bucket.requests)) : theme.fg("muted", "n/a");
+							const limitText = hasLimit ? String(bucket.limit) : "n/a";
+							const remaining = hasValidUsage ? Math.max(0, bucket.limit - bucket.requests) : undefined;
+							const remainingText =
+								remaining !== undefined
+									? theme.fg(remaining > 0 ? "success" : "error", String(remaining))
+									: theme.fg("muted", "n/a");
 							const renewalStr = formatTimeRemaining(bucket.renewsAt);
 
 							if (compact) {
 								return [
 									`${icon}  ${theme.fg("accent", theme.bold(label))}`,
-									`   ${theme.fg(color, bar)}  ${theme.fg(color, formatPercent(percent))} used`,
-									`   ${theme.bold(String(bucket.requests))} / ${bucket.limit} req ${theme.fg("muted", "·")} ${theme.fg(remaining > 0 ? "success" : "error", String(remaining))} left ${theme.fg("muted", "·")} resets ${theme.fg("accent", renewalStr)}`,
+									`   ${theme.fg(color, bar)}  ${theme.fg(color, percentText)}`,
+									`   ${usedText} / ${limitText} req ${theme.fg("muted", "·")} ${remainingText} left ${theme.fg("muted", "·")} resets ${theme.fg("accent", renewalStr)}`,
 								];
 							}
 
 							return [
 								`${icon}  ${theme.fg("accent", theme.bold(label))}`,
 								"",
-								`   ${theme.fg(color, bar)}  ${theme.fg(color, formatPercent(percent))} used`,
+								`   ${theme.fg(color, bar)}  ${theme.fg(color, percentText)}`,
 								"",
-								`   ${theme.fg("muted", "Used:")}     ${theme.bold(String(bucket.requests))} / ${bucket.limit} requests`,
-								`   ${theme.fg("muted", "Remaining:")} ${theme.fg(remaining > 0 ? "success" : "error", String(remaining))} requests`,
+								`   ${theme.fg("muted", "Used:")}     ${usedText} / ${limitText} requests`,
+								`   ${theme.fg("muted", "Remaining:")} ${remainingText}${remaining !== undefined ? " requests" : ""}`,
 								`   ${theme.fg("muted", "Resets in:")} ${theme.fg("accent", renewalStr)}`,
 							];
 						};
@@ -104,27 +116,33 @@ export function registerSyntheticQuotaCommand(pi: ExtensionAPI): void {
 						const renderWeeklyLimit = (label: string, weekly: WeeklyTokenLimit | undefined, icon: string): string[] => {
 							if (!weekly) return [];
 
-							const percentRemaining = Math.max(0, Math.min(weekly.percentRemaining, 100));
-							const percentUsed = 100 - percentRemaining;
-							const { bar } = buildProgressBar(percentUsed, 100, barWidth);
-							const color = getUsageColor(percentUsed);
+							const hasRemaining = Number.isFinite(weekly.percentRemaining);
+							const percentRemaining = hasRemaining ? Math.max(0, Math.min(weekly.percentRemaining, 100)) : undefined;
+							const percentUsed = percentRemaining !== undefined ? 100 - percentRemaining : undefined;
+							const { bar } = buildProgressBar(percentUsed ?? 0, 100, barWidth);
+							const color = percentUsed !== undefined ? getUsageColor(percentUsed) : "muted";
+							const usedText = percentUsed !== undefined ? `${formatPercent(percentUsed)} used` : "n/a";
+							const remainingText =
+								percentRemaining !== undefined
+									? theme.fg("success", formatPercent(percentRemaining))
+									: theme.fg("muted", "n/a");
 							const renewalStr = formatTimeRemaining(weekly.nextRegenAt);
 
 							if (compact) {
 								return [
 									`${icon}  ${theme.fg("accent", theme.bold(label))}`,
-									`   ${theme.fg(color, bar)}  ${theme.fg(color, formatPercent(percentUsed))} used`,
-									`   ${theme.fg("success", formatPercent(percentRemaining))} remaining ${theme.fg("muted", "·")} regenerates ${theme.fg("accent", renewalStr)}`,
+									`   ${theme.fg(color, bar)}  ${theme.fg(color, usedText)}`,
+									`   ${remainingText} remaining ${theme.fg("muted", "·")} regenerates ${theme.fg("accent", renewalStr)}`,
 								];
 							}
 
 							return [
 								`${icon}  ${theme.fg("accent", theme.bold(label))}`,
 								"",
-								`   ${theme.fg(color, bar)}  ${theme.fg(color, formatPercent(percentUsed))} used`,
+								`   ${theme.fg(color, bar)}  ${theme.fg(color, usedText)}`,
 								"",
-								`   ${theme.fg("muted", "Remaining:")} ${theme.fg("success", formatPercent(percentRemaining))}`,
-								`   ${theme.fg("muted", "Used:")}      ${theme.bold(formatPercent(percentUsed))}`,
+								`   ${theme.fg("muted", "Remaining:")} ${remainingText}`,
+								`   ${theme.fg("muted", "Used:")}      ${percentUsed !== undefined ? theme.bold(formatPercent(percentUsed)) : theme.fg("muted", "n/a")}`,
 								`   ${theme.fg("muted", "Regens in:")} ${theme.fg("accent", renewalStr)}`,
 							];
 						};
@@ -136,27 +154,36 @@ export function registerSyntheticQuotaCommand(pi: ExtensionAPI): void {
 						): string[] => {
 							if (!rolling) return [];
 
-							const used = Math.max(0, rolling.max - rolling.remaining);
-							const { bar, percent } = buildProgressBar(used, rolling.max, barWidth);
-							const color = getUsageColor(percent);
+							const hasMax = Number.isFinite(rolling.max) && rolling.max >= 0;
+							const hasRemaining = Number.isFinite(rolling.remaining) && rolling.remaining >= 0;
+							const hasValidCounts = hasMax && hasRemaining;
+							const used = hasValidCounts ? Math.max(0, rolling.max - rolling.remaining) : 0;
+							const { bar, percent } = hasValidCounts
+								? buildProgressBar(used, rolling.max, barWidth)
+								: buildProgressBar(0, 100, barWidth);
+							const color = hasValidCounts ? getUsageColor(percent) : "muted";
+							const percentText = hasValidCounts ? `${formatPercent(percent)} used` : "n/a";
+							const remainingText = hasRemaining ? theme.bold(String(rolling.remaining)) : theme.fg("muted", "n/a");
+							const maxText = hasMax ? String(rolling.max) : "n/a";
 							const tickStr = formatTimeRemaining(rolling.nextTickAt);
+							const tickPercent = Number.isFinite(rolling.tickPercent) ? rolling.tickPercent * 100 : undefined;
 
 							if (compact) {
 								return [
 									`${icon}  ${theme.fg("accent", theme.bold(label))}`,
-									`   ${theme.fg(color, bar)}  ${theme.fg(color, formatPercent(percent))} used`,
-									`   ${theme.bold(String(rolling.remaining))} / ${rolling.max} left ${theme.fg("muted", "·")} ${rolling.limited ? theme.fg("error", "limited now") : theme.fg("success", "available")} ${theme.fg("muted", "·")} ticks ${theme.fg("accent", tickStr)}`,
+									`   ${theme.fg(color, bar)}  ${theme.fg(color, percentText)}`,
+									`   ${remainingText} / ${maxText} left ${theme.fg("muted", "·")} ${rolling.limited ? theme.fg("error", "limited now") : theme.fg("success", "available")} ${theme.fg("muted", "·")} ticks ${theme.fg("accent", tickStr)}`,
 								];
 							}
 
 							return [
 								`${icon}  ${theme.fg("accent", theme.bold(label))}`,
 								"",
-								`   ${theme.fg(color, bar)}  ${theme.fg(color, formatPercent(percent))} used`,
+								`   ${theme.fg(color, bar)}  ${theme.fg(color, percentText)}`,
 								"",
-								`   ${theme.fg("muted", "Remaining:")} ${theme.bold(String(rolling.remaining))} / ${rolling.max}`,
+								`   ${theme.fg("muted", "Remaining:")} ${remainingText} / ${maxText}`,
 								`   ${theme.fg("muted", "Status:")}    ${rolling.limited ? theme.fg("error", "Limited") : theme.fg("success", "Available")}`,
-								`   ${theme.fg("muted", "Next tick:")} ${theme.fg("accent", tickStr)} (${formatPercent(rolling.tickPercent * 100)})`,
+								`   ${theme.fg("muted", "Next tick:")} ${theme.fg("accent", tickStr)}${tickPercent !== undefined ? ` (${formatPercent(tickPercent)})` : ""}`,
 							];
 						};
 
@@ -174,7 +201,8 @@ export function registerSyntheticQuotaCommand(pi: ExtensionAPI): void {
 							sections.push(renderBucket("Search (hourly)", quota.search.hourly, "🔍"));
 						}
 						if (toolCallBucket) {
-							const toolCallLabel = quota.toolCallDiscounts ? "Tool Call Discounts" : "Free Tool Calls";
+							const toolCallLabel =
+								toolCallBucket === quota.toolCallDiscounts ? "Tool Call Discounts" : "Free Tool Calls";
 							sections.push(renderBucket(toolCallLabel, toolCallBucket, "🔧"));
 						}
 
@@ -182,18 +210,20 @@ export function registerSyntheticQuotaCommand(pi: ExtensionAPI): void {
 						container.addChild(new DynamicBorder((s: string) => theme.fg("accent", s)));
 						container.addChild(new Text(theme.fg("accent", theme.bold("  Synthetic API Quota")), 1, 0));
 
-						container.addChild(
-							new Text(
-								theme.fg(
-									"muted",
-									compact
-										? `  ${quotaSystemLabel}`
-										: `  ${quotaSystemLabel} · usage and limits for your Synthetic account`,
+						if (sections.length > 0) {
+							container.addChild(
+								new Text(
+									theme.fg(
+										"muted",
+										compact
+											? `  ${quotaSystemLabel}`
+											: `  ${quotaSystemLabel} · usage and limits for your Synthetic account`,
+									),
+									1,
+									0,
 								),
-								1,
-								0,
-							),
-						);
+							);
+						}
 
 						container.addChild(new DynamicBorder((s: string) => theme.fg("muted", s)));
 
@@ -201,15 +231,21 @@ export function registerSyntheticQuotaCommand(pi: ExtensionAPI): void {
 							container.addChild(new Spacer(1));
 						}
 
-						for (let i = 0; i < sections.length; i++) {
-							const section = sections[i];
-							if (section.length > 0) {
-								container.addChild(new Text(section.join("\n"), 1, 0));
-								if (i < sections.length - 1) {
-									if (!compact) {
-										container.addChild(new Spacer(1));
+						if (sections.length === 0) {
+							container.addChild(
+								new Text(theme.fg("muted", "  No active quota limits reported for this account."), 1, 0),
+							);
+						} else {
+							for (let i = 0; i < sections.length; i++) {
+								const section = sections[i];
+								if (section.length > 0) {
+									container.addChild(new Text(section.join("\n"), 1, 0));
+									if (i < sections.length - 1) {
+										if (!compact) {
+											container.addChild(new Spacer(1));
+										}
+										container.addChild(new DynamicBorder((s: string) => theme.fg("muted", s)));
 									}
-									container.addChild(new DynamicBorder((s: string) => theme.fg("muted", s)));
 								}
 							}
 						}

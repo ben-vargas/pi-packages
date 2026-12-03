@@ -14,7 +14,7 @@ import {
 	Text,
 } from "@earendil-works/pi-tui";
 import { getSyntheticApiKey } from "../auth.js";
-import { SYNTHETIC_MODELS_ENDPOINT } from "../config.js";
+import { SYNTHETIC_COMMAND_FETCH_TIMEOUT_MS } from "../config.js";
 import {
 	formatCatalogHeader,
 	formatCatalogRow,
@@ -25,7 +25,8 @@ import {
 	getModelCapabilities,
 	getProviderSortRank,
 } from "../formatting.js";
-import type { SyntheticModel, SyntheticModelsResponse } from "../types.js";
+import { fetchSyntheticCatalog } from "../models.js";
+import type { SyntheticModel } from "../types.js";
 
 export function registerSyntheticModelsCommand(pi: ExtensionAPI): void {
 	pi.registerCommand("synthetic-models", {
@@ -44,20 +45,11 @@ export function registerSyntheticModelsCommand(pi: ExtensionAPI): void {
 
 			try {
 				const apiKey = await getSyntheticApiKey(ctx);
-				const headers: Record<string, string> = {
-					Accept: "application/json",
-				};
-				if (apiKey) {
-					headers.Authorization = `Bearer ${apiKey}`;
-				}
-
-				const response = await fetch(SYNTHETIC_MODELS_ENDPOINT, { headers });
-				if (!response.ok) {
-					throw new Error(`API error: ${response.status} ${response.statusText}`);
-				}
-
-				const data = (await response.json()) as SyntheticModelsResponse;
-				const models = data.data.filter((m) => m.always_on);
+				const catalog = await fetchSyntheticCatalog(apiKey, {
+					timeoutMs: SYNTHETIC_COMMAND_FETCH_TIMEOUT_MS,
+					formatHttpError: (status, statusText) => `API error: ${status} ${statusText}`,
+				});
+				const models = catalog.filter((m) => m.always_on);
 
 				// Sort with Synthetic-hosted models first, then provider/name
 				models.sort((a, b) => {
@@ -121,6 +113,7 @@ export function registerSyntheticModelsCommand(pi: ExtensionAPI): void {
 							const lines = [
 								theme.fg("accent", theme.bold("Selected model")),
 								`${theme.fg("muted", "ID:")} ${model.id}`,
+								...(model.alias_of ? [`${theme.fg("muted", "Alias of:")} ${model.alias_of}`] : []),
 								`${theme.fg("muted", "Provider:")} ${provider}`,
 								`${theme.fg("muted", "Context:")} ${formatContextTokens(model.context_length)} (${formatTokenCount(model.context_length)})`,
 								`${theme.fg("muted", "Max output:")} ${formatContextTokens(model.max_output_length)} (${formatTokenCount(model.max_output_length)})`,
@@ -142,16 +135,25 @@ export function registerSyntheticModelsCommand(pi: ExtensionAPI): void {
 							tui.requestRender();
 						};
 
+						let isSelecting = false;
+
 						selectList.onSelect = (item) => {
+							if (isSelecting) return;
+							isSelecting = true;
 							void (async () => {
 								const selected = itemToModel.get(item.value);
 								if (!selected) return;
 
 								const modelRef = `synthetic/${selected.id}`;
+								if (selected.supported_features && !selected.supported_features.includes("tools")) {
+									ctx.ui.notify(`Model ${modelRef} cannot be selected (unsupported for tools)`, "warning");
+									return;
+								}
+
 								const registryModel = ctx.modelRegistry.find("synthetic", selected.id);
 								if (!registryModel) {
 									ctx.ui.notify(
-										`Model ${modelRef} is not currently registered in pi (possibly unsupported for tools)`,
+										`Model ${modelRef} is not currently registered in pi (run /reload to refresh models)`,
 										"warning",
 									);
 									return;
@@ -165,10 +167,19 @@ export function registerSyntheticModelsCommand(pi: ExtensionAPI): void {
 
 								ctx.ui.notify(`Switched model to ${modelRef}`, "info");
 								done(undefined);
-							})();
+							})()
+								.catch((error) => {
+									const errorMessage = error instanceof Error ? error.message : String(error);
+									ctx.ui.notify(`Failed to switch model: ${errorMessage}`, "error");
+								})
+								.finally(() => {
+									isSelecting = false;
+								});
 						};
 
-						selectList.onCancel = () => done(undefined);
+						selectList.onCancel = () => {
+							if (!isSelecting) done(undefined);
+						};
 
 						const container = new Container();
 						container.addChild(new DynamicBorder((s: string) => theme.fg("accent", s)));

@@ -1,6 +1,6 @@
 {
   "name": "@benvargas/pi-synthetic-provider",
-  "version": "1.2.8",
+  "version": "1.2.9",
   "description": "Synthetic (synthetic.new) model provider for pi - Dynamic model fetching with reasoning, vision, and tools support",
   "keywords": [
     "pi",
@@ -14,7 +14,9 @@
     "moonshot",
     "kimi",
     "glm",
-    "minimax",
+    "deepseek",
+    "qwen",
+    "inkling",
     "openai-compatible"
   ],
   "type": "module",

@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.9] - 2026-12-02
+
+### Added
+- Added `INKLING_2_MINI_MODEL_ID` (`hf:thinkingmachines/Inkling-2-Mini`) to the fallback catalog and the reasoning-override table: vision-capable with a 1024K context at $0.08/$0.40/$0.02 per million, with the catalog-advertised `low`, `medium`, and `xhigh` efforts.
+- `/synthetic-models` now displays `Alias of:` in the selected model details when the catalog row provides `alias_of`.
+- Added an empty-state message in `/synthetic-quota` when no active quota limits are reported.
+
+### Changed
+- Refreshed the fallback catalog against the live `always_on` catalog as of 2026-12-02. `syn:small:vision` was re-pointed from DeepSeek V4.1-Flash 10/17 to Inkling 2 Mini, so its fallback entry is now $0.08/$0.40/$0.02 with a 1024K context (was $0.60/$1.20/$0.03 and 524K).
+- Extended the legacy `hugging_face_id` alias fallback in `getSyntheticModelOverrides` to cover `infinite:*` aliases in addition to `syn:*`.
+- Deduplicated the API key lookup in `session_start` and guarded `model_select` notifications with `ctx.hasUI`.
+
+### Fixed
+- Fixed HTTP timeouts so one shared deadline covers both the initial request and response-body reads (`response.json()` / `response.text()`), and applied a 10-second timeout to `/synthetic-models` and `/synthetic-quota` requests.
+- Fixed `session_start` model refresh so a transient fetch failure or empty catalog never downgrades an already-registered live catalog to offline fallbacks.
+- Fixed `REASONING_EFFORT_LEVELS` lookup to use a `Map` instead of a plain object so inherited keys like `constructor` or `__proto__` cannot enable `supportsReasoningEffort`.
+- Hardened `parsePrice` to handle scientific notation (such as `$8e-8`), leading-dot decimals, and invalid/negative/overflowing strings without producing `NaN` or wrong magnitudes.
+- Fixed `/synthetic-quota` mislabeling `freeToolCalls` as `"Tool Call Discounts"` when an empty `toolCallDiscounts` bucket (`limit: 0, requests: 0`) is also present, guarded non-finite quota numbers, and made `formatTimeRemaining` return `"n/a"` on invalid dates instead of `"< 1m"`.
+- Guarded `/synthetic-models` model switching against unhandled `pi.setModel` rejections and concurrent double-Enter selections.
+
 ## [1.2.8] - 2026-11-16
 
 ### Added

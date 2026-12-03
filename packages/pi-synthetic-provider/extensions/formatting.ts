@@ -9,23 +9,30 @@ import type { SyntheticModel } from "./types.js";
 // Price & Token Formatting
 // =============================================================================
 
+const PRICE_PATTERN = /^(?:\$|USD\s+)?(\d+(?:\.\d*)?|\.\d+)(?:e([+-]?\d+))?(?:\s*\/\s*(1?m))?$/i;
+
 /**
  * Parse pricing string to cost per million tokens.
  *
  * The Synthetic API returns pricing in two formats:
- * - Per-token: "$0.00000055" (most models) → multiply by 1M to get $/M
- * - Per-million: "$1.20" (e.g., Kimi-K2.5) → already in $/M format
+ * - Per-token: "$0.00000055" or "$8e-8" (most models) → multiply by 1M to get $/M
+ * - Per-million: "$1.20" or "$1.20/M" (e.g., Kimi-K2.5) → already in $/M format
  *
- * Heuristic: if the numeric value is < 0.001, it's per-token pricing.
- * Values >= 0.001 are already per-million.
+ * Explicit `/M` or `/1M` suffixes are always treated as per-million without scaling.
+ * For unitless values, numbers < 0.001 are treated as per-token and scaled by 1M;
+ * values >= 0.001 are treated as already per-million.
  */
 export function parsePrice(price?: string): number {
 	if (!price) return 0;
-	const match = price.match(/[\d.]+/);
+	const match = price.trim().match(PRICE_PATTERN);
 	if (!match) return 0;
-	const value = parseFloat(match[0]);
+	const numericText = match[2] !== undefined ? `${match[1]}e${match[2]}` : match[1];
+	const value = Number(numericText);
+	if (!Number.isFinite(value) || value <= 0) return 0;
+	const isExplicitPerMillion = match[3] !== undefined;
+	if (isExplicitPerMillion) return value;
 	// Per-token values are tiny (e.g., 0.00000055); per-million values are >= 0.001
-	return value < 0.001 ? value * 1_000_000 : value;
+	return value < 0.001 ? Number((value * 1_000_000).toPrecision(12)) : value;
 }
 
 export function formatPrice(price?: string): string {
