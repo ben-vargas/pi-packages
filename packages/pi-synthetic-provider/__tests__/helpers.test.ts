@@ -1,4 +1,6 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { getSupportedThinkingLevels } from "@earendil-works/pi-ai";
+import { afterEach, assert, describe, expect, it, vi } from "vitest";
+import { SYNTHETIC_API_BASE_URL } from "../extensions/config.js";
 import { fetchJsonWithTimeout } from "../extensions/http.js";
 import {
 	buildProgressBar,
@@ -52,6 +54,7 @@ describe("pi-synthetic-provider helpers", () => {
 			"syn:small:vision",
 			"infinite:small:vision",
 			"hf:openai/gpt-oss-120b",
+			"hf:Amazon-FMR/Ergo",
 			"hf:zai-org/GLM-5.3",
 			"hf:zai-org/GLM-5.3-Flash",
 			"hf:deepseek-ai/DeepSeek-V4.1-Flash-1017",
@@ -79,6 +82,12 @@ describe("pi-synthetic-provider helpers", () => {
 
 		expect(models.find((model) => model.id === "hf:openai/gpt-oss-120b")).toMatchObject({
 			reasoning: true,
+			maxTokens: 65536,
+		});
+		expect(models.find((model) => model.id === "hf:Amazon-FMR/Ergo")).toMatchObject({
+			name: "Amazon-FMR/Ergo",
+			input: ["text"],
+			contextWindow: 524288,
 			maxTokens: 65536,
 		});
 		expect(models.find((model) => model.id === "hf:zai-org/GLM-5.3")).toMatchObject({
@@ -150,7 +159,7 @@ describe("pi-synthetic-provider helpers", () => {
 	it("matches the live catalog price for every fallback model", () => {
 		// Exact expected values, not merely cacheRead < input: the bug being guarded
 		// against set cacheRead equal to input, and a too-low wrong value would still
-		// satisfy an inequality. Sourced from input_cache_reads in the 2026-12-02
+		// satisfy an inequality. Sourced from input_cache_reads in the 2026-12-12
 		// catalog pull.
 		const expected: Record<string, { input: number; output: number; cacheRead: number }> = {
 			"syn:large:text": { input: 0.6, output: 1.2, cacheRead: 0.03 },
@@ -159,6 +168,7 @@ describe("pi-synthetic-provider helpers", () => {
 			"syn:small:vision": { input: 0.08, output: 0.4, cacheRead: 0.02 },
 			"infinite:small:vision": { input: 0, output: 0, cacheRead: 0 },
 			"hf:openai/gpt-oss-120b": { input: 0.1, output: 0.1, cacheRead: 0.02 },
+			"hf:Amazon-FMR/Ergo": { input: 1, output: 3, cacheRead: 0.03 },
 			"hf:zai-org/GLM-5.3": { input: 1.4, output: 4.4, cacheRead: 0.26 },
 			"hf:zai-org/GLM-5.3-Flash": { input: 0.15, output: 0.5, cacheRead: 0.04 },
 			"hf:deepseek-ai/DeepSeek-V4.1-Flash-1017": { input: 0.6, output: 1.2, cacheRead: 0.03 },
@@ -182,6 +192,18 @@ describe("pi-synthetic-provider helpers", () => {
 				expect(model.cost.cacheRead).toBeLessThan(model.cost.input);
 			}
 		}
+	});
+
+	it("exposes Ergo's five advertised levels in Pi's thinking selector", () => {
+		const ergo = getFallbackModels().find((model) => model.id === "hf:Amazon-FMR/Ergo");
+		assert.isDefined(ergo);
+		const levels = getSupportedThinkingLevels({
+			...ergo,
+			provider: "synthetic",
+			api: "openai-completions",
+			baseUrl: SYNTHETIC_API_BASE_URL,
+		});
+		expect(levels).toEqual(["low", "medium", "high", "xhigh", "max"]);
 	});
 
 	it("enables exact catalog reasoning efforts for fallback models", () => {
@@ -213,6 +235,10 @@ describe("pi-synthetic-provider helpers", () => {
 			],
 			["hf:zai-org/GLM-4.7-Flash", noneLowMediumHigh],
 			["hf:openai/gpt-oss-120b", noneLowMediumHigh],
+			[
+				"hf:Amazon-FMR/Ergo",
+				{ off: null, minimal: null, low: "low", medium: "medium", high: "high", xhigh: "xhigh", max: "max" },
+			],
 			["hf:moonshotai/Kimi-K3.1-Pro", lowHighMax],
 			[
 				"hf:Qwen/Qwen3.8-27B",

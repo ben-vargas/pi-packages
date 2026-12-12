@@ -18,3 +18,30 @@ jobs:
       - run: npm ci
       - run: npm run check:ci
       - run: npm run test
+
+  synthetic:
+    name: Synthetic (Pi ${{ matrix.pi }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        pi: ["0.80.6", "latest"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Install Pi locally for the Synthetic provider
+        working-directory: packages/pi-synthetic-provider
+        env:
+          PI_VERSION: ${{ matrix.pi }}
+        run: |
+          npm install --prefix . --workspaces=false --no-save --ignore-scripts \
+            "@earendil-works/pi-coding-agent@$PI_VERSION" \
+            "@earendil-works/pi-tui@$PI_VERSION" \
+            "@earendil-works/pi-ai@$PI_VERSION"
+          npm ls --prefix . --workspaces=false @earendil-works/pi-{coding-agent,agent-core,ai,tui}
+      - run: npx tsc -p packages/pi-synthetic-provider/tsconfig.json
+      - run: npm run test -- packages/pi-synthetic-provider

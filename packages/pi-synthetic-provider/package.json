@@ -1,6 +1,6 @@
 {
   "name": "@benvargas/pi-synthetic-provider",
-  "version": "1.2.9",
+  "version": "1.2.10",
   "description": "Synthetic (synthetic.new) model provider for pi - Dynamic model fetching with reasoning, vision, and tools support",
   "keywords": [
     "pi",
@@ -17,6 +17,7 @@
     "deepseek",
     "qwen",
     "inkling",
+    "ergo",
     "openai-compatible"
   ],
   "type": "module",
@@ -31,8 +32,8 @@
     ]
   },
   "peerDependencies": {
-    "@earendil-works/pi-coding-agent": ">=0.77.0",
-    "@earendil-works/pi-tui": ">=0.77.0"
+    "@earendil-works/pi-coding-agent": ">=0.80.6",
+    "@earendil-works/pi-tui": ">=0.80.6"
   },
   "repository": {
     "type": "git",
