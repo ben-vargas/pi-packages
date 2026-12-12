@@ -13,6 +13,7 @@ export const GLM_5_3_FLASH_MODEL_ID = "hf:zai-org/GLM-5.3-Flash";
 export const DEEPSEEK_V4_1_FLASH_1017_MODEL_ID = "hf:deepseek-ai/DeepSeek-V4.1-Flash-1017";
 export const GLM_4_7_FLASH_MODEL_ID = "hf:zai-org/GLM-4.7-Flash";
 export const GPT_OSS_120B_MODEL_ID = "hf:openai/gpt-oss-120b";
+export const AMAZON_ERGO_MODEL_ID = "hf:Amazon-FMR/Ergo";
 export const KIMI_K3_1_PRO_MODEL_ID = "hf:moonshotai/Kimi-K3.1-Pro";
 export const QWEN_3_8_27B_MODEL_ID = "hf:Qwen/Qwen3.8-27B";
 export const INKLING_2_MINI_MODEL_ID = "hf:thinkingmachines/Inkling-2-Mini";
@@ -105,6 +106,7 @@ const GLM_5_3_FLASH_REASONING_OVERRIDES = createReasoningOverrides(["low", "high
 const DEEPSEEK_V4_1_FLASH_1017_REASONING_OVERRIDES = createReasoningOverrides(["none", "low", "high", "xhigh", "max"]);
 const GLM_4_7_FLASH_REASONING_OVERRIDES = createReasoningOverrides(["none", "low", "medium", "high"]);
 const GPT_OSS_120B_REASONING_OVERRIDES = createReasoningOverrides(["none", "low", "medium", "high"]);
+const AMAZON_ERGO_REASONING_OVERRIDES = createReasoningOverrides(["low", "medium", "high", "xhigh", "max"]);
 const KIMI_K3_1_PRO_REASONING_OVERRIDES = createReasoningOverrides(["low", "high", "max"]);
 const QWEN_3_8_27B_REASONING_OVERRIDES = createReasoningOverrides(["low", "medium", "xhigh"]);
 const INKLING_2_MINI_REASONING_OVERRIDES = createReasoningOverrides(["low", "medium", "xhigh"]);
@@ -120,6 +122,7 @@ const REASONING_OVERRIDES = new Map<string, SyntheticModelOverrides>([
 	[DEEPSEEK_V4_1_FLASH_1017_MODEL_ID, DEEPSEEK_V4_1_FLASH_1017_REASONING_OVERRIDES],
 	[GLM_4_7_FLASH_MODEL_ID, GLM_4_7_FLASH_REASONING_OVERRIDES],
 	[GPT_OSS_120B_MODEL_ID, GPT_OSS_120B_REASONING_OVERRIDES],
+	[AMAZON_ERGO_MODEL_ID, AMAZON_ERGO_REASONING_OVERRIDES],
 	[KIMI_K3_1_PRO_MODEL_ID, KIMI_K3_1_PRO_REASONING_OVERRIDES],
 	[QWEN_3_8_27B_MODEL_ID, QWEN_3_8_27B_REASONING_OVERRIDES],
 	[INKLING_2_MINI_MODEL_ID, INKLING_2_MINI_REASONING_OVERRIDES],
@@ -336,8 +339,8 @@ export async function fetchSyntheticModels(
 /**
  * Fallback models if API fetch fails.
  * Data sourced from: GET https://api.synthetic.new/openai/v1/models
- * Model metadata last updated: 2026-12-02
- * Reasoning efforts last updated: 2026-12-02
+ * Model metadata last updated: 2026-12-12
+ * Reasoning efforts last updated: 2026-12-12
  *
  * Mirrors the live `always_on` catalog. The `syn:*` permalinks are stable
  * aliases Synthetic re-points as models rotate: `syn:large:vision` resolves to
@@ -447,6 +450,21 @@ export function getFallbackModels(): SyntheticModelConfig[] {
 			contextWindow: 131072,
 			maxTokens: 65536,
 			...getSyntheticModelOverrides(GPT_OSS_120B_MODEL_ID),
+		},
+		{
+			id: AMAZON_ERGO_MODEL_ID,
+			name: "Amazon-FMR/Ergo",
+			reasoning: true,
+			input: ["text"],
+			cost: {
+				input: 1,
+				output: 3,
+				cacheRead: 0.03,
+				cacheWrite: 0,
+			},
+			contextWindow: 524288,
+			maxTokens: 65536,
+			...getSyntheticModelOverrides(AMAZON_ERGO_MODEL_ID),
 		},
 		{
 			id: GLM_5_3_MODEL_ID,

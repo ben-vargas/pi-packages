@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.10] - 2026-12-12
+
+### Added
+- Added Amazon Ergo (`hf:Amazon-FMR/Ergo`) to the fallback catalog and reasoning overrides. It accepts text input, supports tools, and offers `low`, `medium`, `high`, `xhigh`, and `max` reasoning efforts. The authenticated catalog lists a 524,288-token context window, a 65,536-token output limit, and rates of $1.00 for input, $3.00 for output, and $0.03 for cache reads per million tokens.
+
 ## [1.2.9] - 2026-12-02
 
 ### Added

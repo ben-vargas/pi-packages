@@ -8,6 +8,7 @@ const GLM_5_3_FLASH_MODEL_ID = "hf:zai-org/GLM-5.3-Flash";
 const DEEPSEEK_V4_1_FLASH_1017_MODEL_ID = "hf:deepseek-ai/DeepSeek-V4.1-Flash-1017";
 const KIMI_K3_1_PRO_MODEL_ID = "hf:moonshotai/Kimi-K3.1-Pro";
 const INKLING_2_MINI_MODEL_ID = "hf:thinkingmachines/Inkling-2-Mini";
+const AMAZON_ERGO_MODEL_ID = "hf:Amazon-FMR/Ergo";
 const NONE_LOW_MEDIUM_HIGH_MAP = {
 	off: "none",
 	minimal: null,
@@ -49,6 +50,15 @@ const REASONING_MODEL_MAPS = {
 	},
 	"hf:zai-org/GLM-4.7-Flash": NONE_LOW_MEDIUM_HIGH_MAP,
 	"hf:openai/gpt-oss-120b": NONE_LOW_MEDIUM_HIGH_MAP,
+	[AMAZON_ERGO_MODEL_ID]: {
+		off: null,
+		minimal: null,
+		low: "low",
+		medium: "medium",
+		high: "high",
+		xhigh: "xhigh",
+		max: "max",
+	},
 	[KIMI_K3_1_PRO_MODEL_ID]: LOW_HIGH_MAX_MAP,
 	"hf:Qwen/Qwen3.8-27B": LOW_MEDIUM_XHIGH_MAP,
 	[INKLING_2_MINI_MODEL_ID]: LOW_MEDIUM_XHIGH_MAP,
@@ -59,6 +69,7 @@ const REASONING_MODEL_EFFORTS = {
 	[DEEPSEEK_V4_1_FLASH_1017_MODEL_ID]: ["none", "low", "high", "xhigh", "max"],
 	"hf:zai-org/GLM-4.7-Flash": ["none", "low", "medium", "high"],
 	"hf:openai/gpt-oss-120b": ["none", "low", "medium", "high"],
+	[AMAZON_ERGO_MODEL_ID]: ["low", "medium", "high", "xhigh", "max"],
 	[KIMI_K3_1_PRO_MODEL_ID]: ["low", "high", "max"],
 	"hf:Qwen/Qwen3.8-27B": ["low", "medium", "xhigh"],
 	[INKLING_2_MINI_MODEL_ID]: ["low", "medium", "xhigh"],

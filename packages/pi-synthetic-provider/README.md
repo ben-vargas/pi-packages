@@ -74,7 +74,7 @@ pi --provider synthetic --model hf:moonshotai/Kimi-K3.1-Pro
 
 Models are fetched at startup from the [Synthetic models endpoint](https://dev.synthetic.new/docs/api/models). If the startup fetch fails, times out after three seconds, or returns no supported models, the provider falls back to the following hardcoded defaults:
 
-Prices are $ per million tokens, current as of 2026-12-02.
+Prices are $ per million tokens, current as of 2026-12-12.
 
 | Model | ID | Reasoning | Vision | Context | Max Output | In / Out / Cache |
 |-------|-----|-----------|--------|---------|------------|------------------|
@@ -83,6 +83,7 @@ Prices are $ per million tokens, current as of 2026-12-02.
 | **Synthetic Large Vision** | `syn:large:vision` | Yes | Yes | 524K | 65K | 2.00 / 10.00 / 0.20 |
 | **Synthetic Small Vision** | `syn:small:vision` | Yes | Yes | 1024K | 65K | 0.08 / 0.40 / 0.02 |
 | **Infinite Small Vision** | `infinite:small:vision` | Yes | Yes | 524K | 65K | 0.00 / 0.00 / 0.00 |
+| **Amazon Ergo** | `hf:Amazon-FMR/Ergo` | Yes | No | 524K | 65K | 1.00 / 3.00 / 0.03 |
 | **GLM 5.3** | `hf:zai-org/GLM-5.3` | Yes | No | 524K | 65K | 1.40 / 4.40 / 0.26 |
 | **GLM 5.3 Flash** | `hf:zai-org/GLM-5.3-Flash` | Yes | Yes | 524K | 65K | 0.15 / 0.50 / 0.04 |
 | **DeepSeek V4.1 Flash 10/17** | `hf:deepseek-ai/DeepSeek-V4.1-Flash-1017` | Yes | Yes | 524K | 65K | 0.60 / 1.20 / 0.03 |
@@ -95,6 +96,8 @@ Prices are $ per million tokens, current as of 2026-12-02.
 The `syn:*` ids are permalinks that Synthetic re-points as models rotate, so configs using them survive model retirements — `syn:large:text` moved from GLM 5.2 to GLM 5.3-Flash, then DeepSeek V4.1-Flash, then its 10/17 snapshot, and `syn:small:vision` moved from Qwen 3.6 to Qwen 3.8, then DeepSeek V4.1-Flash 10/17, and now Inkling 2 Mini. `syn:large:vision` moved from Kimi K3 to Kimi K3.1 Pro. `infinite:small:vision` is a zero-priced route that currently serves DeepSeek V4.1-Flash 10/17; its fallback entry, like the `syn:*` entries, emits no `reasoning_effort`. The `hf:*` ids pin a specific model and break when it is retired.
 
 ### Thinking levels
+
+Amazon Ergo supports `low`, `medium`, `high`, `xhigh`, and `max`. To select it directly, run `pi --model synthetic/hf:Amazon-FMR/Ergo`.
 
 During live discovery, the extension derives each model's exact pi thinking levels from the catalog's `reasoning_parameters.efforts`. Unsupported levels are hidden instead of being mapped onto values the route does not advertise. This works for pinned `hf:*` ids and for `syn:*` / `infinite:*` aliases, so an alias automatically follows its current target's effort controls when Synthetic re-points it.
 
