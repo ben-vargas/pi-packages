@@ -10,7 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.2.10] - 2026-12-12
 
 ### Added
-- Added Amazon Ergo (`hf:Amazon-FMR/Ergo`) to the fallback catalog and reasoning overrides. It accepts text input, supports tools, and offers `low`, `medium`, `high`, `xhigh`, and `max` reasoning efforts. The authenticated catalog lists a 524,288-token context window, a 65,536-token output limit, and rates of $1.00 for input, $3.00 for output, and $0.03 for cache reads per million tokens.
+- Added Amazon Ergo (`AMAZON_ERGO_MODEL_ID`, `hf:Amazon-FMR/Ergo`) to the fallback catalog and reasoning overrides. It accepts text input, supports tools, and offers `low`, `medium`, `high`, `xhigh`, and `max` reasoning efforts. The authenticated catalog lists a 524,288-token context window, a 65,536-token output limit, and rates of $1.00 for input, $3.00 for output, and $0.03 for cache reads per million tokens.
+
+### Changed
+- Raised the minimum Pi coding agent and TUI versions from 0.77.0 to 0.80.6 so Pi can expose the `max` thinking level. Upgrade Pi before installing this release if you use an older version.
+- Verified the provider with Pi 1.10.0 and added CI checks for Pi 0.80.6 and the latest stable release.
 
 ## [1.2.9] - 2026-12-02
 

@@ -102,7 +102,7 @@ class CompactAliasResult implements Component {
 		this.truncatedByChars = truncatedByChars;
 	}
 
-	render(width: number): string[] {
+	render(width: number) {
 		const lines = this.content.render(width);
 		if (this.expanded || (!this.truncatedByChars && lines.length <= MAX_COLLAPSED_RESULT_LINES)) return lines;
 		return [...lines.slice(0, MAX_COLLAPSED_RESULT_LINES), ...this.hint.render(width)];

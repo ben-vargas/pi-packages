@@ -1,4 +1,6 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { getSupportedThinkingLevels } from "@earendil-works/pi-ai";
+import { afterEach, assert, describe, expect, it, vi } from "vitest";
+import { SYNTHETIC_API_BASE_URL } from "../extensions/config.js";
 import { fetchJsonWithTimeout } from "../extensions/http.js";
 import {
 	buildProgressBar,
@@ -190,6 +192,18 @@ describe("pi-synthetic-provider helpers", () => {
 				expect(model.cost.cacheRead).toBeLessThan(model.cost.input);
 			}
 		}
+	});
+
+	it("exposes Ergo's five advertised levels in Pi's thinking selector", () => {
+		const ergo = getFallbackModels().find((model) => model.id === "hf:Amazon-FMR/Ergo");
+		assert.isDefined(ergo);
+		const levels = getSupportedThinkingLevels({
+			...ergo,
+			provider: "synthetic",
+			api: "openai-completions",
+			baseUrl: SYNTHETIC_API_BASE_URL,
+		});
+		expect(levels).toEqual(["low", "medium", "high", "xhigh", "max"]);
 	});
 
 	it("enables exact catalog reasoning efforts for fallback models", () => {

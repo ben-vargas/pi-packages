@@ -120,8 +120,8 @@ describe("pi-synthetic-provider", () => {
 		const manifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf-8"));
 
 		expect(manifest.peerDependencies).toMatchObject({
-			"@earendil-works/pi-coding-agent": ">=0.77.0",
-			"@earendil-works/pi-tui": ">=0.77.0",
+			"@earendil-works/pi-coding-agent": ">=0.80.6",
+			"@earendil-works/pi-tui": ">=0.80.6",
 		});
 	});
 
