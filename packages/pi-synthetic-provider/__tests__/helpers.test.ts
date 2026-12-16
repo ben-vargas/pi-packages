@@ -57,6 +57,7 @@ describe("pi-synthetic-provider helpers", () => {
 			"hf:Amazon-FMR/Ergo",
 			"hf:zai-org/GLM-5.3",
 			"hf:zai-org/GLM-5.3-Flash",
+			"hf:deepseek-ai/DeepSeek-V4.1-Flash-1214",
 			"hf:deepseek-ai/DeepSeek-V4.1-Flash-1017",
 			"hf:moonshotai/Kimi-K3.1-Pro",
 			"hf:Qwen/Qwen3.8-27B",
@@ -95,11 +96,16 @@ describe("pi-synthetic-provider helpers", () => {
 			input: ["text"],
 			cost: { input: 1.4, output: 4.4, cacheRead: 0.26 },
 		});
-		expect(models.find((model) => model.id === "hf:deepseek-ai/DeepSeek-V4.1-Flash-1017")).toMatchObject({
-			contextWindow: 524288,
-			input: ["text", "image"],
-			cost: { input: 0.6, output: 1.2, cacheRead: 0.03 },
-		});
+		for (const snapshot of ["1214", "1017"]) {
+			const name = `deepseek-ai/DeepSeek-V4.1-Flash-${snapshot}`;
+			expect(models.find((model) => model.id === `hf:${name}`)).toMatchObject({
+				name,
+				contextWindow: 524288,
+				maxTokens: 65536,
+				input: ["text", "image"],
+				cost: { input: 0.6, output: 1.2, cacheRead: 0.03 },
+			});
+		}
 		expect(models.find((model) => model.id === "hf:zai-org/GLM-5.3-Flash")).toMatchObject({
 			contextWindow: 524288,
 			input: ["text", "image"],
@@ -159,7 +165,7 @@ describe("pi-synthetic-provider helpers", () => {
 	it("matches the live catalog price for every fallback model", () => {
 		// Exact expected values, not merely cacheRead < input: the bug being guarded
 		// against set cacheRead equal to input, and a too-low wrong value would still
-		// satisfy an inequality. Sourced from input_cache_reads in the 2026-12-12
+		// satisfy an inequality. Sourced from input_cache_reads in the 2026-12-15
 		// catalog pull.
 		const expected: Record<string, { input: number; output: number; cacheRead: number }> = {
 			"syn:large:text": { input: 0.6, output: 1.2, cacheRead: 0.03 },
@@ -171,6 +177,7 @@ describe("pi-synthetic-provider helpers", () => {
 			"hf:Amazon-FMR/Ergo": { input: 1, output: 3, cacheRead: 0.03 },
 			"hf:zai-org/GLM-5.3": { input: 1.4, output: 4.4, cacheRead: 0.26 },
 			"hf:zai-org/GLM-5.3-Flash": { input: 0.15, output: 0.5, cacheRead: 0.04 },
+			"hf:deepseek-ai/DeepSeek-V4.1-Flash-1214": { input: 0.6, output: 1.2, cacheRead: 0.03 },
 			"hf:deepseek-ai/DeepSeek-V4.1-Flash-1017": { input: 0.6, output: 1.2, cacheRead: 0.03 },
 			"hf:moonshotai/Kimi-K3.1-Pro": { input: 2, output: 10, cacheRead: 0.2 },
 			"hf:Qwen/Qwen3.8-27B": { input: 0.45, output: 2.2, cacheRead: 0.09 },
@@ -229,6 +236,10 @@ describe("pi-synthetic-provider helpers", () => {
 		const reasoningModels = [
 			["hf:zai-org/GLM-5.3", lowHighMax],
 			["hf:zai-org/GLM-5.3-Flash", lowHighMax],
+			[
+				"hf:deepseek-ai/DeepSeek-V4.1-Flash-1214",
+				{ off: "none", minimal: null, low: "low", medium: null, high: "high", xhigh: "xhigh", max: "max" },
+			],
 			[
 				"hf:deepseek-ai/DeepSeek-V4.1-Flash-1017",
 				{ off: "none", minimal: null, low: "low", medium: null, high: "high", xhigh: "xhigh", max: "max" },

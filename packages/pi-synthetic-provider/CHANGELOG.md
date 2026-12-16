@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.11] - 2026-12-15
+
+### Added
+- Added DeepSeek V4.1 Flash 12/14 (`hf:deepseek-ai/DeepSeek-V4.1-Flash-1214`) to the fallback catalog and reasoning overrides. The 10/17 snapshot remains available. Both support text and image input and the same reasoning efforts (`none`, `low`, `high`, `xhigh`, and `max`).
+
 ## [1.2.10] - 2026-12-12
 
 ### Added

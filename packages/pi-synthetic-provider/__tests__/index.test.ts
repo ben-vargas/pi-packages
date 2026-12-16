@@ -5,6 +5,7 @@ import syntheticProvider, { getFallbackModels, type SyntheticModelConfig } from 
 
 const GLM_5_3_MODEL_ID = "hf:zai-org/GLM-5.3";
 const GLM_5_3_FLASH_MODEL_ID = "hf:zai-org/GLM-5.3-Flash";
+const DEEPSEEK_V4_1_FLASH_1214_MODEL_ID = "hf:deepseek-ai/DeepSeek-V4.1-Flash-1214";
 const DEEPSEEK_V4_1_FLASH_1017_MODEL_ID = "hf:deepseek-ai/DeepSeek-V4.1-Flash-1017";
 const KIMI_K3_1_PRO_MODEL_ID = "hf:moonshotai/Kimi-K3.1-Pro";
 const INKLING_2_MINI_MODEL_ID = "hf:thinkingmachines/Inkling-2-Mini";
@@ -36,18 +37,20 @@ const LOW_MEDIUM_XHIGH_MAP = {
 	xhigh: "xhigh",
 	max: null,
 } as const;
+const DEEPSEEK_FLASH_MAP = {
+	off: "none",
+	minimal: null,
+	low: "low",
+	medium: null,
+	high: "high",
+	xhigh: "xhigh",
+	max: "max",
+} as const;
 const REASONING_MODEL_MAPS = {
 	[GLM_5_3_MODEL_ID]: LOW_HIGH_MAX_MAP,
 	[GLM_5_3_FLASH_MODEL_ID]: LOW_HIGH_MAX_MAP,
-	[DEEPSEEK_V4_1_FLASH_1017_MODEL_ID]: {
-		off: "none",
-		minimal: null,
-		low: "low",
-		medium: null,
-		high: "high",
-		xhigh: "xhigh",
-		max: "max",
-	},
+	[DEEPSEEK_V4_1_FLASH_1214_MODEL_ID]: DEEPSEEK_FLASH_MAP,
+	[DEEPSEEK_V4_1_FLASH_1017_MODEL_ID]: DEEPSEEK_FLASH_MAP,
 	"hf:zai-org/GLM-4.7-Flash": NONE_LOW_MEDIUM_HIGH_MAP,
 	"hf:openai/gpt-oss-120b": NONE_LOW_MEDIUM_HIGH_MAP,
 	[AMAZON_ERGO_MODEL_ID]: {
@@ -66,6 +69,7 @@ const REASONING_MODEL_MAPS = {
 const REASONING_MODEL_EFFORTS = {
 	[GLM_5_3_MODEL_ID]: ["low", "high", "max"],
 	[GLM_5_3_FLASH_MODEL_ID]: ["low", "high", "max"],
+	[DEEPSEEK_V4_1_FLASH_1214_MODEL_ID]: ["none", "low", "high", "xhigh", "max"],
 	[DEEPSEEK_V4_1_FLASH_1017_MODEL_ID]: ["none", "low", "high", "xhigh", "max"],
 	"hf:zai-org/GLM-4.7-Flash": ["none", "low", "medium", "high"],
 	"hf:openai/gpt-oss-120b": ["none", "low", "medium", "high"],
