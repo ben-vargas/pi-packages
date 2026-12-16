@@ -39,17 +39,15 @@
  *
  * Note: Models are fetched dynamically from the API during startup and refreshed
  * at session start, so the available models list stays current.
- *
- * Developer Note: To update fallback pricing, run:
- *   curl -s https://api.synthetic.new/openai/v1/models | jq '.data[] | select(.always_on == true)'
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { getSyntheticApiKey } from "./auth.js";
+import { createCatalog, isOffline } from "./catalog.js";
 import { registerSyntheticModelsCommand } from "./commands/synthetic-models.js";
 import { registerSyntheticQuotaCommand } from "./commands/synthetic-quota.js";
-import { AUTH_JSON_PATH, SYNTHETIC_API_BASE_URL, SYNTHETIC_MODELS_FETCH_TIMEOUT_MS } from "./config.js";
-import { fetchSyntheticModelsWithSource } from "./models.js";
+import { AUTH_JSON_PATH, SYNTHETIC_MODELS_FETCH_TIMEOUT_MS } from "./config.js";
+import { fetchSyntheticModelsWithSource, getFallbackModels } from "./models.js";
 
 // Re-export public API for tests and consumers
 export { parsePrice } from "./formatting.js";
@@ -66,26 +64,17 @@ export {
 } from "./quota.js";
 
 export default async function (pi: ExtensionAPI) {
-	const startupResult = await fetchSyntheticModelsWithSource(undefined, {
-		timeoutMs: SYNTHETIC_MODELS_FETCH_TIMEOUT_MS,
-	});
-	let hasLiveCatalog = startupResult.source === "live";
+	// The factory runs even for --list-models and print mode, before Pi selects a model.
+	const catalog = createCatalog(
+		isOffline()
+			? { source: "fallback", models: getFallbackModels() }
+			: await fetchSyntheticModelsWithSource(undefined, {
+					timeoutMs: SYNTHETIC_MODELS_FETCH_TIMEOUT_MS,
+					emptyCatalogMessage: "[Synthetic Provider] No supported live models. Trying Pi’s saved catalog.",
+				}),
+	);
+	pi.registerProvider("synthetic", catalog.config);
 
-	// Register provider during extension loading with live models, falling back
-	// inside fetchSyntheticModelsWithSource() if the API is unavailable, slow, or empty.
-	// Registering here ensures saved defaults and scoped/CLI models resolve during startup;
-	// session_start refreshes the live registration dynamically afterwards.
-	pi.registerProvider("synthetic", {
-		baseUrl: SYNTHETIC_API_BASE_URL,
-		apiKey: "$SYNTHETIC_API_KEY",
-		api: "openai-completions",
-		models: startupResult.models,
-	});
-
-	// After session starts, refresh models from the API and update the runtime provider registration.
-	// pi.registerProvider() takes effect immediately after startup and also
-	// lets the runtime refresh the current model reference if the provider config
-	// changes beneath an already-selected model.
 	pi.on("session_start", async (_event, ctx) => {
 		const apiKey = await getSyntheticApiKey(ctx);
 
@@ -105,30 +94,20 @@ export default async function (pi: ExtensionAPI) {
 			}
 		}
 
-		// Fetch live models and update the runtime provider registration.
-		// Only re-register when live discovery succeeds so a transient session_start
-		// outage never downgrades an already-registered live catalog to fallbacks.
-		// With a UI attached, fetch diagnostics must go through it; headless keeps
-		// the console defaults.
+		if (isOffline()) return;
 		const refreshed = await fetchSyntheticModelsWithSource(apiKey, {
 			timeoutMs: SYNTHETIC_MODELS_FETCH_TIMEOUT_MS,
-			...(hasLiveCatalog
-				? {
-						emptyCatalogMessage:
-							"[Synthetic Provider] Live model catalog returned no supported models; keeping current models",
-					}
-				: {}),
+			previous: catalog.models,
+			emptyCatalogMessage:
+				"[Synthetic Provider] Live model catalog returned no supported models, keeping current models",
 			...(ctx.hasUI ? { notify: (message: string, level: "warning" | "error") => ctx.ui.notify(message, level) } : {}),
 		});
-
 		if (refreshed.source === "live") {
-			hasLiveCatalog = true;
-			pi.registerProvider("synthetic", {
-				baseUrl: SYNTHETIC_API_BASE_URL,
-				apiKey: "$SYNTHETIC_API_KEY",
-				api: "openai-completions",
-				models: refreshed.models,
-			});
+			catalog.update(refreshed, apiKey);
+			// Persist through the existing hook first. Re-registering updates Pi's
+			// selected model but starts a background refresh that supersedes writes.
+			await ctx.modelRegistry.refresh({ providers: ["synthetic"], allowNetwork: false });
+			pi.registerProvider("synthetic", catalog.config);
 		}
 	});
 
