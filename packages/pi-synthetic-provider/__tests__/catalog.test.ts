@@ -1,0 +1,238 @@
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { getSupportedThinkingLevels } from "@earendil-works/pi-ai";
+import { type ExtensionAPI, ModelRuntime, type ProviderConfig } from "@earendil-works/pi-coding-agent";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SYNTHETIC_API_BASE_URL } from "../extensions/config.js";
+import syntheticProvider, { getFallbackModels } from "../extensions/index.js";
+
+const pin = {
+	id: "hf:example/future",
+	name: "Future",
+	always_on: true,
+	supported_features: ["tools", "reasoning"],
+	input_modalities: ["text", "image"],
+	context_length: 524288,
+	max_output_length: 65536,
+	pricing: { prompt: "$0.0000006", completion: "$0.0000012", input_cache_reads: "$0.00000003" },
+	reasoning_parameters: { efforts: ["none", "low", "high", "xhigh", "max"] },
+};
+const alias = { ...pin, id: "syn:large:text", hugging_face_id: "example/future", reasoning_parameters: undefined };
+const response = (...data: unknown[]) => Response.json({ data });
+const fetchMock = vi.fn<typeof fetch>();
+
+async function loadProvider() {
+	const registerProvider = vi.fn();
+	const on = vi.fn();
+	await syntheticProvider({ registerProvider, on, registerCommand: vi.fn() } as unknown as ExtensionAPI);
+	const config = registerProvider.mock.calls[0][1] as ProviderConfig;
+	const start = on.mock.calls.find(([name]) => name === "session_start")?.[1];
+	return { config, start, registerProvider };
+}
+type Context = Parameters<NonNullable<ProviderConfig["refreshModels"]>>[0];
+function context(stored?: Context["stored"]) {
+	return {
+		stored,
+		allowNetwork: false,
+		signal: new AbortController().signal,
+		publish: vi.fn<Context["publish"]>().mockResolvedValue(true),
+	};
+}
+
+async function snapshot() {
+	fetchMock.mockResolvedValueOnce(response(alias, pin));
+	const { config } = await loadProvider();
+	const ctx = context();
+	const models = await config.refreshModels?.(ctx);
+	expect(models).toHaveLength(2);
+	const stored = ctx.publish.mock.calls[0][0].persist;
+	if (!stored) throw new Error("missing snapshot");
+	return stored;
+}
+
+beforeEach(() => {
+	vi.stubEnv("PI_OFFLINE", undefined);
+	vi.stubEnv("SYNTHETIC_API_KEY", "fake-synthetic");
+	vi.stubGlobal("fetch", fetchMock.mockReset());
+});
+afterEach(() => {
+	vi.unstubAllGlobals();
+	vi.unstubAllEnvs();
+	vi.restoreAllMocks();
+});
+
+describe("Synthetic native catalog", () => {
+	it("restores a new pinned model before selection across two real Pi runtimes", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "synthetic-store-"));
+		const options = {
+			authPath: join(dir, "auth.json"),
+			modelsPath: join(dir, "models.json"),
+			modelsStorePath: join(dir, "models-store.json"),
+			allowModelNetwork: false,
+		};
+		try {
+			const boot = async () => {
+				const runtime = await ModelRuntime.create(options);
+				const { config } = await loadProvider();
+				runtime.registerProvider("synthetic", config);
+				const result = await runtime.refresh({ allowNetwork: false });
+				expect(result.errors.get("synthetic")).toBeUndefined();
+				return runtime;
+			};
+			fetchMock.mockResolvedValueOnce(
+				response(alias, { ...pin, headers: { Authorization: "secret" }, baseUrl: "https://invalid.example" }),
+			);
+			const live = await boot();
+			expect(live.getModel("synthetic", alias.id)?.thinkingLevelMap?.max).toBe("max");
+			// registerProvider also schedules a refresh that may supersede our explicit pass.
+			const file = await vi.waitFor(() => {
+				const contents = readFileSync(options.modelsStorePath, "utf8");
+				expect(contents).toContain(pin.id);
+				return contents;
+			});
+			expect(file).not.toMatch(/fake-synthetic|secret|invalid\.example/);
+			vi.stubEnv("PI_OFFLINE", "1");
+			const offline = await boot();
+			const model = offline.getModel("synthetic", pin.id);
+			if (!model) throw new Error("Missing cached model");
+			expect(model).toMatchObject({
+				name: pin.name,
+				input: pin.input_modalities,
+				contextWindow: 524288,
+				maxTokens: 65536,
+				cost: { input: 0.6, output: 1.2, cacheRead: 0.03, cacheWrite: 0 },
+				baseUrl: SYNTHETIC_API_BASE_URL,
+			});
+			expect(getSupportedThinkingLevels(model)).toEqual(["off", "low", "high", "xhigh", "max"]);
+			expect(offline.getModel("synthetic", alias.id)?.thinkingLevelMap).toBeUndefined();
+			expect(fetchMock).toHaveBeenCalledTimes(1);
+			expect(readFileSync(options.modelsStorePath, "utf8")).toBe(file);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it.each(["failure", "empty", "filtered", "invalid", "duplicate"])(
+		"keeps the last good catalog on %s",
+		async (kind) => {
+			const stored = await snapshot();
+			vi.spyOn(console, "error").mockImplementation(() => {});
+			vi.spyOn(console, "warn").mockImplementation(() => {});
+			if (kind === "failure") fetchMock.mockRejectedValueOnce(new Error("unreachable"));
+			else if (kind === "empty") fetchMock.mockResolvedValueOnce(response());
+			else if (kind === "filtered")
+				fetchMock.mockResolvedValueOnce(response({ ...pin, supported_features: ["reasoning"] }));
+			else if (kind === "invalid") fetchMock.mockResolvedValueOnce(response({ ...pin, id: "" }));
+			else fetchMock.mockResolvedValueOnce(response(pin, pin));
+			const { config } = await loadProvider();
+			const ctx = context(stored);
+			const models = await config.refreshModels?.(ctx);
+			expect(models?.map((m) => m.id)).toEqual([alias.id, pin.id]);
+			expect(ctx.publish).not.toHaveBeenCalled();
+		},
+	);
+
+	it("treats the cache as data and ignores foreign, broken and duplicate entries", async () => {
+		const stored = await snapshot();
+		const row = stored.models[1];
+		vi.stubEnv("PI_OFFLINE", "true");
+		const { config, start } = await loadProvider();
+		const ctx = context({
+			models: [
+				{ ...row, provider: "other" },
+				{ ...row, id: "" },
+				{ ...row, baseUrl: "https://invalid.example", headers: { Authorization: "secret" } },
+				row,
+			],
+		});
+		const models = await config.refreshModels?.(ctx);
+		expect(models?.map((m) => m.id)).toEqual([pin.id]);
+		expect(JSON.stringify(models)).not.toMatch(/secret|invalid\.example/);
+		await start({}, { hasUI: true, modelRegistry: { getApiKeyForProvider: vi.fn().mockResolvedValue("fake") } });
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+		const cold = await loadProvider();
+		expect(await cold.config.refreshModels?.(context({ models: [{ ...row, id: "" }] }))).toEqual(getFallbackModels());
+		expect(ctx.publish).not.toHaveBeenCalled();
+	});
+
+	it("uses cached pinned efforts only for omissions and never resurrects removed ids", async () => {
+		const stored = await snapshot();
+		for (const [overrides, enabled] of [
+			[{ reasoning_parameters: undefined }, true],
+			[{ reasoning_parameters: { efforts: [] } }, false],
+			[{ reasoning_parameters: { efforts: ["unknown"] } }, false],
+			[{ supported_features: ["tools"] }, false],
+		] as const) {
+			fetchMock.mockResolvedValueOnce(response({ ...pin, ...overrides }));
+			const { config } = await loadProvider();
+			const ctx = context(stored);
+			const models = await config.refreshModels?.(ctx);
+			expect(models?.map((m) => m.id)).toEqual([pin.id]);
+			expect(models?.[0]).toMatchObject({ compat: { supportsReasoningEffort: enabled } });
+			expect(ctx.publish.mock.calls[0][0].persist?.models).toHaveLength(1);
+		}
+	});
+
+	it("does not rewrite identical metadata or fetch during cache-only refreshes", async () => {
+		const stored = await snapshot();
+		fetchMock.mockResolvedValueOnce(response(alias, pin));
+		const { config } = await loadProvider();
+		const ctx = context(stored);
+		await config.refreshModels?.({ ...ctx, force: true });
+		expect(ctx.publish).not.toHaveBeenCalled();
+		expect(fetchMock).toHaveBeenCalledTimes(2);
+	});
+
+	it("uses the resolved credential for an explicit refresh and discards superseded results", async () => {
+		const stored = await snapshot();
+		vi.stubEnv("PI_OFFLINE", "1");
+		const { config } = await loadProvider();
+		vi.stubEnv("PI_OFFLINE", undefined);
+		const ctx = {
+			...context(stored),
+			allowNetwork: true,
+			force: true,
+			credential: { type: "api_key" as const, key: "fake-resolved" },
+		};
+		fetchMock.mockResolvedValueOnce(response({ ...pin, id: "hf:example/stale" }));
+		ctx.publish.mockResolvedValueOnce(false);
+		await config.refreshModels?.(ctx);
+		expect(fetchMock.mock.calls.at(-1)?.[1]?.headers).toMatchObject({ Authorization: "Bearer fake-resolved" });
+		const after = await config.refreshModels?.({ ...ctx, allowNetwork: false });
+		expect(after?.map((m) => m.id)).toEqual([alias.id, pin.id]);
+		expect(ctx.publish).toHaveBeenCalledTimes(1);
+		fetchMock.mockResolvedValueOnce(response({ ...pin, id: "hf:example/next" }));
+		const next = await config.refreshModels?.(ctx);
+		expect(next?.map((m) => m.id)).toEqual(["hf:example/next"]);
+		expect(ctx.publish).toHaveBeenCalledTimes(2);
+	});
+
+	it("does not borrow an old target's controls when an alias rotates", async () => {
+		const stored = await snapshot();
+		fetchMock.mockResolvedValueOnce(response({ ...alias, hugging_face_id: "example/other" }));
+		const { config } = await loadProvider();
+		const models = await config.refreshModels?.(context(stored));
+		expect(models).toMatchObject([{ id: alias.id, compat: { supportsReasoningEffort: false } }]);
+	});
+
+	it("updates the native store after authenticated discovery and preserves the new catalog on repeated refreshes", async () => {
+		fetchMock
+			.mockResolvedValueOnce(response(pin))
+			.mockResolvedValueOnce(response({ ...pin, id: "hf:example/private" }));
+		const { config, start, registerProvider } = await loadProvider();
+		const ctx = context();
+		await config.refreshModels?.(ctx);
+		const refresh = vi.fn(async () => registerProvider.mock.calls.at(-1)?.[1].refreshModels(ctx));
+		await start(
+			{},
+			{ hasUI: true, modelRegistry: { getApiKeyForProvider: vi.fn().mockResolvedValue("api-key"), refresh } },
+		);
+		expect(fetchMock.mock.calls[1][1]?.headers).toMatchObject({ Authorization: "Bearer api-key" });
+		expect(ctx.publish).toHaveBeenCalledTimes(2);
+		expect(ctx.publish.mock.calls[1][0].persist?.models.map((m) => m.id)).toEqual(["hf:example/private"]);
+		expect(JSON.stringify(ctx.publish.mock.calls)).not.toContain("api-key");
+		expect((await config.refreshModels?.(ctx))?.map((m) => m.id)).toEqual(["hf:example/private"]);
+		expect(ctx.publish).toHaveBeenCalledTimes(2);
+	});
+});

@@ -1,6 +1,4 @@
-import { getSupportedThinkingLevels } from "@earendil-works/pi-ai";
-import { afterEach, assert, describe, expect, it, vi } from "vitest";
-import { SYNTHETIC_API_BASE_URL } from "../extensions/config.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { fetchJsonWithTimeout } from "../extensions/http.js";
 import {
 	buildProgressBar,
@@ -43,106 +41,22 @@ describe("pi-synthetic-provider helpers", () => {
 		expect(parsePrice("NaN")).toBe(0);
 	});
 
-	it("provides fallback models", () => {
+	it("provides only stable aliases without target-specific reasoning controls on a cold start", () => {
 		const models = getFallbackModels();
-		const modelIds = models.map((model) => model.id);
-
-		expect(modelIds).toEqual([
+		expect(models.map((m) => m.id)).toEqual([
 			"syn:large:text",
 			"syn:small:text",
 			"syn:large:vision",
 			"syn:small:vision",
 			"infinite:small:vision",
-			"hf:openai/gpt-oss-120b",
-			"hf:Amazon-FMR/Ergo",
-			"hf:zai-org/GLM-5.3",
-			"hf:zai-org/GLM-5.3-Flash",
-			"hf:deepseek-ai/DeepSeek-V4.1-Flash-1214",
-			"hf:deepseek-ai/DeepSeek-V4.1-Flash-1017",
-			"hf:moonshotai/Kimi-K3.1-Pro",
-			"hf:Qwen/Qwen3.8-27B",
-			"hf:thinkingmachines/Inkling-2-Mini",
-			"hf:zai-org/GLM-4.7-Flash",
 		]);
-
-		for (const staleId of [
-			"hf:zai-org/GLM-5.1",
-			"hf:zai-org/GLM-5.2",
-			"hf:moonshotai/Kimi-K2.6",
-			"hf:moonshotai/Kimi-K2.7-Code",
-			"hf:moonshotai/Kimi-K3",
-			"hf:deepseek-ai/DeepSeek-V4.1-Flash",
-			"hf:nvidia/NVIDIA-Nemotron-3-Super-120B-A12B-NVFP4",
-			"hf:zai-org/GLM-4.7",
-			"hf:Qwen/Qwen3.5-397B-A17B",
-			"hf:Qwen/Qwen3.6-27B",
-			"hf:MiniMaxAI/MiniMax-M3",
-		]) {
-			expect(modelIds).not.toContain(staleId);
+		for (const model of models) {
+			expect(model.compat).toMatchObject({ supportsReasoningEffort: false });
+			expect(model.thinkingLevelMap).toBeUndefined();
+			expect(model.input).toContain("text");
+			expect(model.contextWindow).toBeGreaterThan(0);
+			expect(model.maxTokens).toBeGreaterThan(0);
 		}
-
-		expect(models.find((model) => model.id === "hf:openai/gpt-oss-120b")).toMatchObject({
-			reasoning: true,
-			maxTokens: 65536,
-		});
-		expect(models.find((model) => model.id === "hf:Amazon-FMR/Ergo")).toMatchObject({
-			name: "Amazon-FMR/Ergo",
-			input: ["text"],
-			contextWindow: 524288,
-			maxTokens: 65536,
-		});
-		expect(models.find((model) => model.id === "hf:zai-org/GLM-5.3")).toMatchObject({
-			contextWindow: 524288,
-			input: ["text"],
-			cost: { input: 1.4, output: 4.4, cacheRead: 0.26 },
-		});
-		for (const snapshot of ["1214", "1017"]) {
-			const name = `deepseek-ai/DeepSeek-V4.1-Flash-${snapshot}`;
-			expect(models.find((model) => model.id === `hf:${name}`)).toMatchObject({
-				name,
-				contextWindow: 524288,
-				maxTokens: 65536,
-				input: ["text", "image"],
-				cost: { input: 0.6, output: 1.2, cacheRead: 0.03 },
-			});
-		}
-		expect(models.find((model) => model.id === "hf:zai-org/GLM-5.3-Flash")).toMatchObject({
-			contextWindow: 524288,
-			input: ["text", "image"],
-			cost: { input: 0.15, output: 0.5, cacheRead: 0.04 },
-		});
-		expect(models.find((model) => model.id === "hf:moonshotai/Kimi-K3.1-Pro")).toMatchObject({
-			contextWindow: 524288,
-			input: ["text", "image"],
-			cost: { input: 2, output: 10, cacheRead: 0.2 },
-		});
-		expect(models.find((model) => model.id === "hf:thinkingmachines/Inkling-2-Mini")).toMatchObject({
-			contextWindow: 1024000,
-			input: ["text", "image"],
-			cost: { input: 0.08, output: 0.4, cacheRead: 0.02 },
-		});
-		// syn:large:vision was re-pointed from Kimi K3 to Kimi K3.1 Pro.
-		expect(models.find((model) => model.id === "syn:large:vision")).toMatchObject({
-			contextWindow: 524288,
-			cost: { input: 2, output: 10, cacheRead: 0.2 },
-		});
-		// syn:large:text was re-pointed from DeepSeek V4.1-Flash to its 10/17 snapshot.
-		expect(models.find((model) => model.id === "syn:large:text")).toMatchObject({
-			contextWindow: 524288,
-			input: ["text", "image"],
-			cost: { input: 0.6, output: 1.2, cacheRead: 0.03 },
-		});
-		// syn:small:vision was re-pointed from DeepSeek V4.1-Flash 10/17 to Inkling 2 Mini.
-		expect(models.find((model) => model.id === "syn:small:vision")).toMatchObject({
-			contextWindow: 1024000,
-			input: ["text", "image"],
-			cost: { input: 0.08, output: 0.4, cacheRead: 0.02 },
-		});
-		expect(models.find((model) => model.id === "infinite:small:vision")).toMatchObject({
-			contextWindow: 524288,
-			input: ["text", "image"],
-			cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-		});
 	});
 
 	it("keeps deprecated model id exports loadable without catalog entries", () => {
@@ -159,127 +73,6 @@ describe("pi-synthetic-provider helpers", () => {
 			expect(fallbackIds).not.toContain(id);
 			expect(getSyntheticModelOverrides(id)).toMatchObject({ compat: { supportsReasoningEffort: false } });
 			expect(getSyntheticModelOverrides(id).thinkingLevelMap).toBeUndefined();
-		}
-	});
-
-	it("matches the live catalog price for every fallback model", () => {
-		// Exact expected values, not merely cacheRead < input: the bug being guarded
-		// against set cacheRead equal to input, and a too-low wrong value would still
-		// satisfy an inequality. Sourced from input_cache_reads in the 2026-12-15
-		// catalog pull.
-		const expected: Record<string, { input: number; output: number; cacheRead: number }> = {
-			"syn:large:text": { input: 0.6, output: 1.2, cacheRead: 0.03 },
-			"syn:small:text": { input: 0.1, output: 0.5, cacheRead: 0.02 },
-			"syn:large:vision": { input: 2, output: 10, cacheRead: 0.2 },
-			"syn:small:vision": { input: 0.08, output: 0.4, cacheRead: 0.02 },
-			"infinite:small:vision": { input: 0, output: 0, cacheRead: 0 },
-			"hf:openai/gpt-oss-120b": { input: 0.1, output: 0.1, cacheRead: 0.02 },
-			"hf:Amazon-FMR/Ergo": { input: 1, output: 3, cacheRead: 0.03 },
-			"hf:zai-org/GLM-5.3": { input: 1.4, output: 4.4, cacheRead: 0.26 },
-			"hf:zai-org/GLM-5.3-Flash": { input: 0.15, output: 0.5, cacheRead: 0.04 },
-			"hf:deepseek-ai/DeepSeek-V4.1-Flash-1214": { input: 0.6, output: 1.2, cacheRead: 0.03 },
-			"hf:deepseek-ai/DeepSeek-V4.1-Flash-1017": { input: 0.6, output: 1.2, cacheRead: 0.03 },
-			"hf:moonshotai/Kimi-K3.1-Pro": { input: 2, output: 10, cacheRead: 0.2 },
-			"hf:Qwen/Qwen3.8-27B": { input: 0.45, output: 2.2, cacheRead: 0.09 },
-			"hf:thinkingmachines/Inkling-2-Mini": { input: 0.08, output: 0.4, cacheRead: 0.02 },
-			"hf:zai-org/GLM-4.7-Flash": { input: 0.1, output: 0.5, cacheRead: 0.02 },
-		};
-
-		const models = getFallbackModels();
-		expect(models.map((model) => model.id).sort()).toEqual(Object.keys(expected).sort());
-
-		for (const model of models) {
-			expect({ id: model.id, ...model.cost, cacheWrite: undefined }).toMatchObject({
-				id: model.id,
-				...expected[model.id],
-			});
-			expect(model.cost.cacheWrite).toBe(0);
-			// infinite:small:vision is zero-priced, so it has no discount to check.
-			if (model.cost.input > 0) {
-				expect(model.cost.cacheRead).toBeLessThan(model.cost.input);
-			}
-		}
-	});
-
-	it("exposes Ergo's five advertised levels in Pi's thinking selector", () => {
-		const ergo = getFallbackModels().find((model) => model.id === "hf:Amazon-FMR/Ergo");
-		assert.isDefined(ergo);
-		const levels = getSupportedThinkingLevels({
-			...ergo,
-			provider: "synthetic",
-			api: "openai-completions",
-			baseUrl: SYNTHETIC_API_BASE_URL,
-		});
-		expect(levels).toEqual(["low", "medium", "high", "xhigh", "max"]);
-	});
-
-	it("enables exact catalog reasoning efforts for fallback models", () => {
-		const models = getFallbackModels();
-		const noneLowMediumHigh = {
-			off: "none",
-			minimal: null,
-			low: "low",
-			medium: "medium",
-			high: "high",
-			xhigh: null,
-			max: null,
-		};
-		const lowHighMax = {
-			off: null,
-			minimal: null,
-			low: "low",
-			medium: null,
-			high: "high",
-			xhigh: null,
-			max: "max",
-		};
-		const reasoningModels = [
-			["hf:zai-org/GLM-5.3", lowHighMax],
-			["hf:zai-org/GLM-5.3-Flash", lowHighMax],
-			[
-				"hf:deepseek-ai/DeepSeek-V4.1-Flash-1214",
-				{ off: "none", minimal: null, low: "low", medium: null, high: "high", xhigh: "xhigh", max: "max" },
-			],
-			[
-				"hf:deepseek-ai/DeepSeek-V4.1-Flash-1017",
-				{ off: "none", minimal: null, low: "low", medium: null, high: "high", xhigh: "xhigh", max: "max" },
-			],
-			["hf:zai-org/GLM-4.7-Flash", noneLowMediumHigh],
-			["hf:openai/gpt-oss-120b", noneLowMediumHigh],
-			[
-				"hf:Amazon-FMR/Ergo",
-				{ off: null, minimal: null, low: "low", medium: "medium", high: "high", xhigh: "xhigh", max: "max" },
-			],
-			["hf:moonshotai/Kimi-K3.1-Pro", lowHighMax],
-			[
-				"hf:Qwen/Qwen3.8-27B",
-				{ off: null, minimal: null, low: "low", medium: "medium", high: null, xhigh: "xhigh", max: null },
-			],
-			[
-				"hf:thinkingmachines/Inkling-2-Mini",
-				{ off: null, minimal: null, low: "low", medium: "medium", high: null, xhigh: "xhigh", max: null },
-			],
-		] as const;
-
-		for (const [id, thinkingLevelMap] of reasoningModels) {
-			const model = models.find((m) => m.id === id);
-			expect(model).toMatchObject({ reasoning: true, compat: { supportsReasoningEffort: true } });
-			expect(model?.thinkingLevelMap).toEqual(thinkingLevelMap);
-		}
-
-		// Permalinks keep default compat offline because there is no live row proving
-		// which target they currently resolve to. Live discovery uses each row's
-		// reasoning_parameters.efforts, with hugging_face_id as a legacy fallback.
-		for (const id of [
-			"syn:large:text",
-			"syn:small:text",
-			"syn:large:vision",
-			"syn:small:vision",
-			"infinite:small:vision",
-		]) {
-			const model = models.find((m) => m.id === id);
-			expect(model).toMatchObject({ compat: { supportsReasoningEffort: false } });
-			expect(model?.thinkingLevelMap).toBeUndefined();
 		}
 	});
 });

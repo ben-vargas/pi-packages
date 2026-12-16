@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Raised the minimum Pi coding agent and TUI versions to 0.84.0 for native model catalog persistence.
+- Pi now restores the last successfully discovered Synthetic catalog when startup discovery fails or Pi is offline. Start Pi online once after upgrading to save your pinned models.
+- Reduced `getFallbackModels()` to five stable aliases. Pinned models and reasoning levels come from live or saved metadata. Existing model ID exports remain available for compatibility.
+
 ## [1.2.11] - 2026-12-15
 
 ### Added

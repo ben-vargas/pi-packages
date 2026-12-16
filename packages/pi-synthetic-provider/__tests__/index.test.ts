@@ -4,81 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import syntheticProvider, { getFallbackModels, type SyntheticModelConfig } from "../extensions/index.js";
 
 const GLM_5_3_MODEL_ID = "hf:zai-org/GLM-5.3";
-const GLM_5_3_FLASH_MODEL_ID = "hf:zai-org/GLM-5.3-Flash";
-const DEEPSEEK_V4_1_FLASH_1214_MODEL_ID = "hf:deepseek-ai/DeepSeek-V4.1-Flash-1214";
-const DEEPSEEK_V4_1_FLASH_1017_MODEL_ID = "hf:deepseek-ai/DeepSeek-V4.1-Flash-1017";
 const KIMI_K3_1_PRO_MODEL_ID = "hf:moonshotai/Kimi-K3.1-Pro";
-const INKLING_2_MINI_MODEL_ID = "hf:thinkingmachines/Inkling-2-Mini";
-const AMAZON_ERGO_MODEL_ID = "hf:Amazon-FMR/Ergo";
-const NONE_LOW_MEDIUM_HIGH_MAP = {
-	off: "none",
-	minimal: null,
-	low: "low",
-	medium: "medium",
-	high: "high",
-	xhigh: null,
-	max: null,
-} as const;
-const LOW_HIGH_MAX_MAP = {
-	off: null,
-	minimal: null,
-	low: "low",
-	medium: null,
-	high: "high",
-	xhigh: null,
-	max: "max",
-} as const;
-const LOW_MEDIUM_XHIGH_MAP = {
-	off: null,
-	minimal: null,
-	low: "low",
-	medium: "medium",
-	high: null,
-	xhigh: "xhigh",
-	max: null,
-} as const;
-const DEEPSEEK_FLASH_MAP = {
-	off: "none",
-	minimal: null,
-	low: "low",
-	medium: null,
-	high: "high",
-	xhigh: "xhigh",
-	max: "max",
-} as const;
-const REASONING_MODEL_MAPS = {
-	[GLM_5_3_MODEL_ID]: LOW_HIGH_MAX_MAP,
-	[GLM_5_3_FLASH_MODEL_ID]: LOW_HIGH_MAX_MAP,
-	[DEEPSEEK_V4_1_FLASH_1214_MODEL_ID]: DEEPSEEK_FLASH_MAP,
-	[DEEPSEEK_V4_1_FLASH_1017_MODEL_ID]: DEEPSEEK_FLASH_MAP,
-	"hf:zai-org/GLM-4.7-Flash": NONE_LOW_MEDIUM_HIGH_MAP,
-	"hf:openai/gpt-oss-120b": NONE_LOW_MEDIUM_HIGH_MAP,
-	[AMAZON_ERGO_MODEL_ID]: {
-		off: null,
-		minimal: null,
-		low: "low",
-		medium: "medium",
-		high: "high",
-		xhigh: "xhigh",
-		max: "max",
-	},
-	[KIMI_K3_1_PRO_MODEL_ID]: LOW_HIGH_MAX_MAP,
-	"hf:Qwen/Qwen3.8-27B": LOW_MEDIUM_XHIGH_MAP,
-	[INKLING_2_MINI_MODEL_ID]: LOW_MEDIUM_XHIGH_MAP,
-} as const;
-const REASONING_MODEL_EFFORTS = {
-	[GLM_5_3_MODEL_ID]: ["low", "high", "max"],
-	[GLM_5_3_FLASH_MODEL_ID]: ["low", "high", "max"],
-	[DEEPSEEK_V4_1_FLASH_1214_MODEL_ID]: ["none", "low", "high", "xhigh", "max"],
-	[DEEPSEEK_V4_1_FLASH_1017_MODEL_ID]: ["none", "low", "high", "xhigh", "max"],
-	"hf:zai-org/GLM-4.7-Flash": ["none", "low", "medium", "high"],
-	"hf:openai/gpt-oss-120b": ["none", "low", "medium", "high"],
-	[AMAZON_ERGO_MODEL_ID]: ["low", "medium", "high", "xhigh", "max"],
-	[KIMI_K3_1_PRO_MODEL_ID]: ["low", "high", "max"],
-	"hf:Qwen/Qwen3.8-27B": ["low", "medium", "xhigh"],
-	[INKLING_2_MINI_MODEL_ID]: ["low", "medium", "xhigh"],
-} as const;
-const REASONING_MODEL_IDS = Object.keys(REASONING_MODEL_MAPS);
 
 const createMockPi = () =>
 	({
@@ -113,7 +39,9 @@ const stubModelsFetch = () => {
 	);
 };
 
+beforeEach(() => vi.stubEnv("PI_OFFLINE", undefined));
 afterEach(() => {
+	vi.unstubAllEnvs();
 	vi.useRealTimers();
 	vi.unstubAllGlobals();
 	vi.restoreAllMocks();
@@ -124,8 +52,8 @@ describe("pi-synthetic-provider", () => {
 		const manifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf-8"));
 
 		expect(manifest.peerDependencies).toMatchObject({
-			"@earendil-works/pi-coding-agent": ">=0.80.6",
-			"@earendil-works/pi-tui": ">=0.80.6",
+			"@earendil-works/pi-coding-agent": ">=0.84.0",
+			"@earendil-works/pi-tui": ">=0.84.0",
 		});
 	});
 
@@ -152,42 +80,7 @@ describe("pi-synthetic-provider", () => {
 		);
 	});
 
-	it("derives exact reasoning-effort overrides from the live catalog", async () => {
-		const liveModel = (id: string, name: string, efforts: readonly string[]) => ({
-			id,
-			name,
-			always_on: true,
-			supported_features: ["tools", "reasoning"],
-			reasoning_parameters: { efforts },
-			input_modalities: ["text"],
-			context_length: 524288,
-			max_output_length: 65536,
-			pricing: { prompt: "1", completion: "3" },
-		});
-		vi.stubGlobal(
-			"fetch",
-			vi.fn().mockResolvedValue({
-				ok: true,
-				json: async () => ({
-					data: REASONING_MODEL_IDS.map((id) =>
-						liveModel(id, id, REASONING_MODEL_EFFORTS[id as keyof typeof REASONING_MODEL_EFFORTS]),
-					),
-				}),
-			}),
-		);
-		const mockPi = createMockPi();
-		await syntheticProvider(mockPi as unknown as ExtensionAPI);
-
-		const models = mockPi.registerProvider.mock.calls[0]?.[1].models as SyntheticModelConfig[];
-
-		for (const id of REASONING_MODEL_IDS) {
-			const model = models.find((candidate) => candidate.id === id);
-			expect(model).toMatchObject({ reasoning: true, compat: { supportsReasoningEffort: true } });
-			expect(model?.thinkingLevelMap).toEqual(REASONING_MODEL_MAPS[id as keyof typeof REASONING_MODEL_MAPS]);
-		}
-	});
-
-	it("lets live effort metadata override the hardcoded Kimi K3.1 Pro fallback", async () => {
+	it("exposes only the reasoning levels advertised by a pinned model", async () => {
 		vi.stubGlobal(
 			"fetch",
 			vi.fn().mockResolvedValue({
@@ -263,47 +156,6 @@ describe("pi-synthetic-provider", () => {
 				max: "max",
 			},
 		});
-	});
-
-	it.each(["1017", "1214"])("resolves aliases without effort metadata when DeepSeek targets %s", async (snapshot) => {
-		// Exercise both the current target and a possible rotation to 1214.
-		const permalinks = [
-			["syn:large:text", `deepseek-ai/DeepSeek-V4.1-Flash-${snapshot}`],
-			["syn:small:text", "zai-org/GLM-4.7-Flash"],
-			["syn:large:vision", "moonshotai/Kimi-K3.1-Pro"],
-			["syn:small:vision", "thinkingmachines/Inkling-2-Mini"],
-			["infinite:small:vision", `deepseek-ai/DeepSeek-V4.1-Flash-${snapshot}`],
-		] as const;
-		vi.stubGlobal(
-			"fetch",
-			vi.fn().mockResolvedValue({
-				ok: true,
-				json: async () => ({
-					data: permalinks.map(([id, huggingFaceId]) => ({
-						id,
-						name: id,
-						hugging_face_id: huggingFaceId,
-						always_on: true,
-						supported_features: ["tools", "reasoning"],
-						input_modalities: ["text"],
-						context_length: 524288,
-						max_output_length: 65536,
-						pricing: { prompt: "1", completion: "3" },
-					})),
-				}),
-			}),
-		);
-		const mockPi = createMockPi();
-		await syntheticProvider(mockPi as unknown as ExtensionAPI);
-
-		const models = mockPi.registerProvider.mock.calls[0]?.[1].models as SyntheticModelConfig[];
-		for (const [id, huggingFaceId] of permalinks) {
-			const model = models.find((candidate) => candidate.id === id);
-			expect(model).toMatchObject({ reasoning: true, compat: { supportsReasoningEffort: true } });
-			expect(model?.thinkingLevelMap).toEqual(
-				REASONING_MODEL_MAPS[`hf:${huggingFaceId}` as keyof typeof REASONING_MODEL_MAPS],
-			);
-		}
 	});
 
 	it("leaves permalinks bare when the target cannot be resolved safely", async () => {
@@ -401,37 +253,6 @@ describe("pi-synthetic-provider", () => {
 		for (const model of models) {
 			expect(model).toMatchObject({ compat: { supportsReasoningEffort: false } });
 			expect(model?.thinkingLevelMap).toBeUndefined();
-		}
-	});
-
-	it("keeps reasoning overrides enabled when the live catalog omits supported_features", async () => {
-		const liveModel = (id: string, name: string) => ({
-			id,
-			name,
-			always_on: true,
-			input_modalities: ["text"],
-			context_length: 524288,
-			max_output_length: 65536,
-			pricing: { prompt: "1", completion: "3" },
-		});
-		vi.stubGlobal(
-			"fetch",
-			vi.fn().mockResolvedValue({
-				ok: true,
-				json: async () => ({
-					data: REASONING_MODEL_IDS.map((id) => liveModel(id, id)),
-				}),
-			}),
-		);
-		const mockPi = createMockPi();
-		await syntheticProvider(mockPi as unknown as ExtensionAPI);
-
-		const models = mockPi.registerProvider.mock.calls[0]?.[1].models as SyntheticModelConfig[];
-		for (const id of REASONING_MODEL_IDS) {
-			expect(models.find((model) => model.id === id)).toMatchObject({
-				reasoning: true,
-				compat: { supportsReasoningEffort: true },
-			});
 		}
 	});
 
@@ -541,7 +362,7 @@ describe("pi-synthetic-provider", () => {
 		const createSessionCtx = (overrides: { hasUI?: boolean } = {}) => ({
 			hasUI: overrides.hasUI ?? true,
 			ui: { notify: vi.fn() },
-			modelRegistry: { getApiKeyForProvider: vi.fn().mockResolvedValue(undefined) },
+			modelRegistry: { getApiKeyForProvider: vi.fn().mockResolvedValue(undefined), refresh: vi.fn() },
 		});
 
 		it("notifies through the UI when no API key is configured and a UI is attached", async () => {
@@ -611,6 +432,7 @@ describe("pi-synthetic-provider", () => {
 			await getSessionStartHandler(mockPi)(undefined, ctx);
 
 			expect(ctx.modelRegistry.getApiKeyForProvider).toHaveBeenCalledTimes(1);
+			expect(ctx.modelRegistry.refresh).toHaveBeenCalledWith({ allowNetwork: false, providers: ["synthetic"] });
 			expect(ctx.ui.notify).not.toHaveBeenCalled();
 		});
 
