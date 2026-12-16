@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type { ProviderConfig } from "@earendil-works/pi-coding-agent";
 import { SYNTHETIC_API_BASE_URL, SYNTHETIC_COMPAT, SYNTHETIC_MODELS_FETCH_TIMEOUT_MS } from "./config.js";
@@ -15,6 +16,11 @@ const endpoint = { provider: "synthetic", api: "openai-completions", baseUrl: SY
 
 export function isOffline(): boolean {
 	return /^(1|true|yes)$/i.test(process.env.PI_OFFLINE ?? "");
+}
+
+// Recognize a changed login without retaining the key or writing its hash to Pi's store.
+function keyHash(key?: string) {
+	return key ? createHash("sha256").update(key).digest("hex") : undefined;
 }
 
 // Rebuild the config from data fields only. Headers, endpoints, and compatibility
@@ -78,16 +84,19 @@ export function createCatalog(startup: FetchSyntheticModelsResult) {
 	let current = startup.models;
 	let pending = startup.source === "live" ? startup : undefined;
 	let hasLive = startup.source === "live";
+	let lastKeyHash: string | undefined;
 	const refreshModels: Refresh = async (context) => {
 		if (context.signal.aborted) return current;
 		const cached = restore(context.stored);
 		if (!hasLive && cached.length) current = cached;
 
-		// Retry on Pi's next network pass (including login) after a failed startup.
-		// A healthy session already fetched its catalog, unless Pi requests a refresh.
+		// A successful public lookup doesn't cover login, account changes or
+		// recovery after a failed authenticated session_start.
 		const discovery = pending;
-		const fetchLive = context.allowNetwork && !isOffline() && (context.force || !hasLive);
 		const key = context.credential?.type === "api_key" ? context.credential.key : undefined;
+		const hash = context.allowNetwork ? keyHash(key) : undefined;
+		const fetchLive =
+			context.allowNetwork && !isOffline() && (context.force || !hasLive || (hash && hash !== lastKeyHash));
 		const rows = fetchLive
 			? await fetchSyntheticCatalog(key, {
 					signal: context.signal,
@@ -127,6 +136,7 @@ export function createCatalog(startup: FetchSyntheticModelsResult) {
 		if (!context.signal.aborted && pending === discovery) {
 			current = models;
 			hasLive = true;
+			if (fetchLive) lastKeyHash = hash;
 			pending = undefined;
 		}
 		return current;
@@ -145,10 +155,11 @@ export function createCatalog(startup: FetchSyntheticModelsResult) {
 				refreshModels,
 			};
 		},
-		update(result: FetchSyntheticModelsResult) {
+		update(result: FetchSyntheticModelsResult, apiKey: string | undefined) {
 			if (result.source === "live") {
 				current = result.models;
 				hasLive = true;
+				lastKeyHash = keyHash(apiKey);
 				pending = result;
 			}
 		},

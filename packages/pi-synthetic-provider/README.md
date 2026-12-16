@@ -76,7 +76,7 @@ Use `/synthetic-models` for the [live catalog](https://dev.synthetic.new/docs/ap
 
 Pi tries these sources in order before choosing a saved default, resuming a session or applying CLI model filters.
 
-1. **Live catalog.** The startup request is public and has a three-second deadline. Pi keeps saved pinned IDs missing from the public listing until an authenticated refresh can confirm which models your account can access. The provider refreshes at session start using your API key when available.
+1. **Live catalog.** The startup request is public and has a three-second deadline. Pi keeps saved pinned IDs missing from the public listing until an authenticated refresh can confirm which models your account can access. The provider refreshes at session start using your API key when available. If the provider hasn’t yet fetched a catalog with your current key, it tries again on Pi’s next network refresh, including after login.
 2. **Pi’s saved catalog.** If discovery fails, times out or returns no supported models, Pi can restore the last successful catalog from its native model store (normally `~/.pi/agent/models-store.json`). The provider saves model metadata only. Failed or empty responses never replace the saved catalog.
 3. **Built-in aliases.** If neither source is available, Pi can still select `syn:large:text`, `syn:small:text`, `syn:large:vision`, `syn:small:vision` and `infinite:small:vision`. Their built-in prices and token limits are estimates.
 

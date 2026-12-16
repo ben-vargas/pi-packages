@@ -301,6 +301,67 @@ describe("Synthetic native catalog", () => {
 		expect(fetchMock).toHaveBeenCalledTimes(2);
 	});
 
+	it("discovers account pins after public startup and refreshes once per changed login", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "synthetic-login-"));
+		try {
+			vi.stubEnv("SYNTHETIC_API_KEY", undefined);
+			const file = join(dir, "models-store.json");
+			const runtime = await ModelRuntime.create({
+				authPath: join(dir, "auth.json"),
+				modelsPath: join(dir, "models.json"),
+				modelsStorePath: file,
+				allowModelNetwork: false,
+			});
+			fetchMock.mockResolvedValueOnce(response(pin));
+			const { config } = await loadProvider();
+			runtime.registerProvider("synthetic", config);
+			await runtime.refresh({ allowNetwork: false });
+			await vi.waitFor(() => expect(readFileSync(file, "utf8")).toContain(pin.id));
+			const refresh = async () => {
+				const result = await runtime.refresh({ providers: ["synthetic"], allowNetwork: true });
+				expect(result.errors.get("synthetic")).toBeUndefined();
+			};
+			const account = { ...pin, id: "hf:example/private" };
+			await runtime.setRuntimeApiKey("synthetic", "fake-first");
+			fetchMock.mockResolvedValueOnce(response(pin, account));
+			await refresh();
+			expect(runtime.getModel("synthetic", account.id)).toBeDefined();
+			expect(fetchMock.mock.calls.at(-1)?.[1]?.headers).toMatchObject({ Authorization: "Bearer fake-first" });
+			expect(readFileSync(file, "utf8")).toContain(account.id);
+			await refresh();
+			expect(fetchMock).toHaveBeenCalledTimes(2);
+			await runtime.setRuntimeApiKey("synthetic", "fake-second");
+			fetchMock.mockResolvedValueOnce(response(pin));
+			await refresh();
+			expect(runtime.getModel("synthetic", account.id)).toBeUndefined();
+			expect(readFileSync(file, "utf8")).not.toContain(account.id);
+			expect(fetchMock).toHaveBeenCalledTimes(3);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it("retries a failed authenticated session start after successful public discovery", async () => {
+		fetchMock.mockResolvedValueOnce(response(pin)).mockRejectedValueOnce(new Error("temporary outage"));
+		const { config, start } = await loadProvider();
+		const ctx = context();
+		await config.refreshModels?.(ctx);
+		await start(
+			{},
+			{
+				hasUI: true,
+				ui: { notify: vi.fn() },
+				modelRegistry: { getApiKeyForProvider: async () => "fake-login" },
+			},
+		);
+		const account = { ...pin, id: "hf:example/private" };
+		fetchMock.mockResolvedValueOnce(response(account));
+		const network = { ...ctx, allowNetwork: true, credential: { type: "api_key" as const, key: "fake-login" } };
+		expect(await config.refreshModels?.(network)).toMatchObject([{ id: account.id }]);
+		await config.refreshModels?.(network);
+		expect(fetchMock).toHaveBeenCalledTimes(3);
+	});
+
 	it("treats the cache as data and ignores foreign, broken and duplicate entries", async () => {
 		const stored = await snapshot();
 		const row = stored.models[1];
@@ -413,6 +474,8 @@ describe("Synthetic native catalog", () => {
 		expect(ctx.publish.mock.calls[1][0].persist?.models.map((m) => m.id)).toEqual(["hf:example/private"]);
 		expect(JSON.stringify(ctx.publish.mock.calls)).not.toContain("api-key");
 		expect((await config.refreshModels?.(ctx))?.map((m) => m.id)).toEqual(["hf:example/private"]);
+		await config.refreshModels?.({ ...ctx, allowNetwork: true, credential: { type: "api_key", key: "api-key" } });
+		expect(fetchMock).toHaveBeenCalledTimes(2);
 		expect(ctx.publish).toHaveBeenCalledTimes(2);
 	});
 });

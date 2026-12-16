@@ -103,7 +103,7 @@ export default async function (pi: ExtensionAPI) {
 			...(ctx.hasUI ? { notify: (message: string, level: "warning" | "error") => ctx.ui.notify(message, level) } : {}),
 		});
 		if (refreshed.source === "live") {
-			catalog.update(refreshed);
+			catalog.update(refreshed, apiKey);
 			// Persist through the existing hook first. Re-registering updates Pi's
 			// selected model but starts a background refresh that supersedes writes.
 			await ctx.modelRegistry.refresh({ providers: ["synthetic"], allowNetwork: false });
