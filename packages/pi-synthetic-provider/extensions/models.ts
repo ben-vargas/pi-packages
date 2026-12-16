@@ -10,6 +10,7 @@ import type { SyntheticModel, SyntheticModelsResponse } from "./types.js";
 
 export const GLM_5_3_MODEL_ID = "hf:zai-org/GLM-5.3";
 export const GLM_5_3_FLASH_MODEL_ID = "hf:zai-org/GLM-5.3-Flash";
+export const DEEPSEEK_V4_1_FLASH_1214_MODEL_ID = "hf:deepseek-ai/DeepSeek-V4.1-Flash-1214";
 export const DEEPSEEK_V4_1_FLASH_1017_MODEL_ID = "hf:deepseek-ai/DeepSeek-V4.1-Flash-1017";
 export const GLM_4_7_FLASH_MODEL_ID = "hf:zai-org/GLM-4.7-Flash";
 export const GPT_OSS_120B_MODEL_ID = "hf:openai/gpt-oss-120b";
@@ -99,11 +100,11 @@ function createReasoningOverrides(efforts: readonly string[]): SyntheticModelOve
  * Kimi K3.1 Pro, GLM 5.3, and GLM 5.3-Flash always reason and only accept
  * `low`, `high`, and `max`, so `off` is deliberately unavailable. Qwen 3.8-27B
  * and Inkling 2 Mini have no `none` either and top out at `xhigh`, so `off`,
- * `high`, and `max` are unavailable. DeepSeek V4.1-Flash 10/17 skips `medium`.
+ * `high`, and `max` are unavailable. Both DeepSeek V4.1-Flash snapshots skip `minimal` and `medium`.
  */
 const GLM_5_3_REASONING_OVERRIDES = createReasoningOverrides(["low", "high", "max"]);
 const GLM_5_3_FLASH_REASONING_OVERRIDES = createReasoningOverrides(["low", "high", "max"]);
-const DEEPSEEK_V4_1_FLASH_1017_REASONING_OVERRIDES = createReasoningOverrides(["none", "low", "high", "xhigh", "max"]);
+const DEEPSEEK_V4_1_FLASH_REASONING_OVERRIDES = createReasoningOverrides(["none", "low", "high", "xhigh", "max"]);
 const GLM_4_7_FLASH_REASONING_OVERRIDES = createReasoningOverrides(["none", "low", "medium", "high"]);
 const GPT_OSS_120B_REASONING_OVERRIDES = createReasoningOverrides(["none", "low", "medium", "high"]);
 const AMAZON_ERGO_REASONING_OVERRIDES = createReasoningOverrides(["low", "medium", "high", "xhigh", "max"]);
@@ -119,7 +120,8 @@ const INKLING_2_MINI_REASONING_OVERRIDES = createReasoningOverrides(["low", "med
 const REASONING_OVERRIDES = new Map<string, SyntheticModelOverrides>([
 	[GLM_5_3_MODEL_ID, GLM_5_3_REASONING_OVERRIDES],
 	[GLM_5_3_FLASH_MODEL_ID, GLM_5_3_FLASH_REASONING_OVERRIDES],
-	[DEEPSEEK_V4_1_FLASH_1017_MODEL_ID, DEEPSEEK_V4_1_FLASH_1017_REASONING_OVERRIDES],
+	[DEEPSEEK_V4_1_FLASH_1214_MODEL_ID, DEEPSEEK_V4_1_FLASH_REASONING_OVERRIDES],
+	[DEEPSEEK_V4_1_FLASH_1017_MODEL_ID, DEEPSEEK_V4_1_FLASH_REASONING_OVERRIDES],
 	[GLM_4_7_FLASH_MODEL_ID, GLM_4_7_FLASH_REASONING_OVERRIDES],
 	[GPT_OSS_120B_MODEL_ID, GPT_OSS_120B_REASONING_OVERRIDES],
 	[AMAZON_ERGO_MODEL_ID, AMAZON_ERGO_REASONING_OVERRIDES],
@@ -339,8 +341,8 @@ export async function fetchSyntheticModels(
 /**
  * Fallback models if API fetch fails.
  * Data sourced from: GET https://api.synthetic.new/openai/v1/models
- * Model metadata last updated: 2026-12-12
- * Reasoning efforts last updated: 2026-12-12
+ * Model metadata last updated: 2026-12-15
+ * Reasoning efforts last updated: 2026-12-15
  *
  * Mirrors the live `always_on` catalog. The `syn:*` permalinks are stable
  * aliases Synthetic re-points as models rotate: `syn:large:vision` resolves to
@@ -495,6 +497,21 @@ export function getFallbackModels(): SyntheticModelConfig[] {
 			contextWindow: 524288,
 			maxTokens: 65536,
 			...getSyntheticModelOverrides(GLM_5_3_FLASH_MODEL_ID),
+		},
+		{
+			id: DEEPSEEK_V4_1_FLASH_1214_MODEL_ID,
+			name: "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+			reasoning: true,
+			input: ["text", "image"],
+			cost: {
+				input: 0.6,
+				output: 1.2,
+				cacheRead: 0.03,
+				cacheWrite: 0,
+			},
+			contextWindow: 524288,
+			maxTokens: 65536,
+			...getSyntheticModelOverrides(DEEPSEEK_V4_1_FLASH_1214_MODEL_ID),
 		},
 		{
 			id: DEEPSEEK_V4_1_FLASH_1017_MODEL_ID,

@@ -74,7 +74,7 @@ pi --provider synthetic --model hf:moonshotai/Kimi-K3.1-Pro
 
 Models are fetched at startup from the [Synthetic models endpoint](https://dev.synthetic.new/docs/api/models). If the startup fetch fails, times out after three seconds, or returns no supported models, the provider falls back to the following hardcoded defaults:
 
-Prices are $ per million tokens, current as of 2026-12-12.
+Prices are $ per million tokens, current as of 2026-12-15.
 
 | Model | ID | Reasoning | Vision | Context | Max Output | In / Out / Cache |
 |-------|-----|-----------|--------|---------|------------|------------------|
@@ -86,6 +86,7 @@ Prices are $ per million tokens, current as of 2026-12-12.
 | **Amazon Ergo** | `hf:Amazon-FMR/Ergo` | Yes | No | 524K | 65K | 1.00 / 3.00 / 0.03 |
 | **GLM 5.3** | `hf:zai-org/GLM-5.3` | Yes | No | 524K | 65K | 1.40 / 4.40 / 0.26 |
 | **GLM 5.3 Flash** | `hf:zai-org/GLM-5.3-Flash` | Yes | Yes | 524K | 65K | 0.15 / 0.50 / 0.04 |
+| **DeepSeek V4.1 Flash 12/14** | `hf:deepseek-ai/DeepSeek-V4.1-Flash-1214` | Yes | Yes | 524K | 65K | 0.60 / 1.20 / 0.03 |
 | **DeepSeek V4.1 Flash 10/17** | `hf:deepseek-ai/DeepSeek-V4.1-Flash-1017` | Yes | Yes | 524K | 65K | 0.60 / 1.20 / 0.03 |
 | **GPT OSS 120B** | `hf:openai/gpt-oss-120b` | Yes | No | 131K | 65K | 0.10 / 0.10 / 0.02 |
 | **Kimi K3.1 Pro** | `hf:moonshotai/Kimi-K3.1-Pro` | Yes | Yes | 524K | 65K | 2.00 / 10.00 / 0.20 |
@@ -101,7 +102,7 @@ During live discovery, the extension derives each model's exact pi thinking leve
 
 Amazon Ergo supports `low`, `medium`, `high`, `xhigh`, and `max`. The `off` and `minimal` levels are unavailable. To select it directly, run `pi --model synthetic/hf:Amazon-FMR/Ergo`.
 
-Kimi K3.1 Pro, GLM 5.3, and GLM 5.3-Flash advertise `low`, `high`, and `max`. They always reason, so `off` is unavailable; pi sends those values unchanged as top-level `reasoning_effort`. Qwen 3.8-27B and Inkling 2 Mini similarly have no `none` and top out at `xhigh`. DeepSeek V4.1-Flash 10/17 advertises `none`, `low`, `high`, `xhigh`, and `max`, so only `minimal` and `medium` are hidden. `/synthetic-models` shows the advertised values in the selected model details.
+Kimi K3.1 Pro, GLM 5.3, and GLM 5.3-Flash advertise `low`, `high`, and `max`. They always reason, so `off` is unavailable; pi sends those values unchanged as top-level `reasoning_effort`. Qwen 3.8-27B and Inkling 2 Mini similarly have no `none` and top out at `xhigh`. Both DeepSeek V4.1-Flash snapshots advertise `none`, `low`, `high`, `xhigh`, and `max`, so only `minimal` and `medium` are hidden. `/synthetic-models` shows the advertised values in the selected model details.
 
 If the catalog request fails, pinned fallback models use hardcoded snapshots of their last advertised effort lists. Offline permalinks deliberately emit no `reasoning_effort`: without a live row there is no trustworthy way to know what an alias currently targets. Pi still displays its generic `off` through `high` levels for those fallback aliases because they declare `reasoning: true`, but the selections have no effect on the request.
 
