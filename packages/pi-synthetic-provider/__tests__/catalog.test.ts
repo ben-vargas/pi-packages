@@ -113,7 +113,7 @@ describe("Synthetic native catalog", () => {
 		}
 	});
 
-	it.each(["failure", "empty", "filtered", "invalid", "duplicate"])(
+	it.each(["failure", "empty", "filtered", "invalid", "malformed"])(
 		"keeps the last good catalog on %s",
 		async (kind) => {
 			const stored = await snapshot();
@@ -124,7 +124,7 @@ describe("Synthetic native catalog", () => {
 			else if (kind === "filtered")
 				fetchMock.mockResolvedValueOnce(response({ ...pin, supported_features: ["reasoning"] }));
 			else if (kind === "invalid") fetchMock.mockResolvedValueOnce(response({ ...pin, id: "" }));
-			else fetchMock.mockResolvedValueOnce(response(pin, pin));
+			else fetchMock.mockResolvedValueOnce(Response.json({ data: null }));
 			const { config } = await loadProvider();
 			const ctx = context(stored);
 			const models = await config.refreshModels?.(ctx);
@@ -132,6 +132,101 @@ describe("Synthetic native catalog", () => {
 			expect(ctx.publish).not.toHaveBeenCalled();
 		},
 	);
+
+	it("skips malformed rows and uses the first valid definition of a duplicate id", async () => {
+		fetchMock.mockResolvedValueOnce(
+			response(
+				null,
+				{ ...pin, id: "" },
+				{ ...pin, supported_features: {} },
+				{ ...pin, input_modalities: "text" },
+				{ ...pin, context_length: 0 },
+				{ ...pin, max_output_length: "65536" },
+				{ ...pin, pricing: { prompt: {} } },
+				alias,
+				pin,
+				{ ...pin, name: "duplicate", reasoning_parameters: { efforts: [] } },
+			),
+		);
+		const { config } = await loadProvider();
+		const ctx = context();
+		expect(await config.refreshModels?.(ctx)).toMatchObject([
+			{ id: alias.id, thinkingLevelMap: { max: "max" } },
+			{ id: pin.id, name: pin.name, thinkingLevelMap: { max: "max" } },
+		]);
+		expect(ctx.publish.mock.calls[0][0].persist?.models).toHaveLength(2);
+	});
+
+	it("keeps an account-only pin through public startup until authenticated discovery replaces it", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "synthetic-account-"));
+		const options = {
+			authPath: join(dir, "auth.json"),
+			modelsPath: join(dir, "models.json"),
+			modelsStorePath: join(dir, "models-store.json"),
+			allowModelNetwork: false,
+		};
+		const privateId = "hf:example/account";
+		const boot = async () => {
+			const runtime = await ModelRuntime.create(options);
+			fetchMock.mockResolvedValueOnce(response(pin));
+			const { config, start, registerProvider } = await loadProvider();
+			registerProvider.mockImplementation(runtime.registerProvider.bind(runtime));
+			runtime.registerProvider("synthetic", config);
+			await runtime.refresh({ allowNetwork: false });
+			const session = async (...rows: unknown[]) => {
+				fetchMock.mockResolvedValueOnce(response(...rows));
+				const background = runtime.refresh({ allowNetwork: false });
+				await start(
+					{},
+					{
+						hasUI: true,
+						modelRegistry: { getApiKeyForProvider: async () => "fake-key", refresh: runtime.refresh.bind(runtime) },
+					},
+				);
+				await background;
+			};
+			return { runtime, session };
+		};
+		try {
+			const first = await boot();
+			await first.session(pin, { ...pin, id: privateId });
+			const file = await vi.waitFor(() => {
+				const saved = readFileSync(options.modelsStorePath, "utf8");
+				expect(saved).toContain(privateId);
+				return saved;
+			});
+			const second = await boot();
+			expect(second.runtime.getModel("synthetic", privateId)?.id).toBe(privateId);
+			expect(readFileSync(options.modelsStorePath, "utf8")).toBe(file);
+			await second.session(pin);
+			await vi.waitFor(() => {
+				expect(second.runtime.getModel("synthetic", privateId)).toBeUndefined();
+				expect(readFileSync(options.modelsStorePath, "utf8")).not.toContain(privateId);
+			});
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it("never applies aborted discoveries", async () => {
+		fetchMock.mockResolvedValueOnce(response(pin));
+		const { config } = await loadProvider();
+		const ctx = context();
+		await config.refreshModels?.({ ...ctx, signal: AbortSignal.abort() });
+		expect(ctx.publish).not.toHaveBeenCalled();
+		await config.refreshModels?.(ctx);
+		const controller = new AbortController();
+		fetchMock.mockImplementationOnce(async () => {
+			await Promise.resolve();
+			controller.abort();
+			return response(alias);
+		});
+		await expect(
+			config.refreshModels?.({ ...ctx, signal: controller.signal, allowNetwork: true, force: true }),
+		).rejects.toMatchObject({ name: "AbortError" });
+		expect(ctx.publish).toHaveBeenCalledTimes(1);
+		expect(await config.refreshModels?.(ctx)).toMatchObject([{ id: pin.id }]);
+	});
 
 	it("treats the cache as data and ignores foreign, broken and duplicate entries", async () => {
 		const stored = await snapshot();
@@ -160,6 +255,7 @@ describe("Synthetic native catalog", () => {
 		const stored = await snapshot();
 		for (const [overrides, enabled] of [
 			[{ reasoning_parameters: undefined }, true],
+			[{ reasoning_parameters: { efforts: null } }, true],
 			[{ reasoning_parameters: { efforts: [] } }, false],
 			[{ reasoning_parameters: { efforts: ["unknown"] } }, false],
 			[{ supported_features: ["tools"] }, false],
@@ -213,7 +309,7 @@ describe("Synthetic native catalog", () => {
 		fetchMock.mockResolvedValueOnce(response({ ...alias, hugging_face_id: "example/other" }));
 		const { config } = await loadProvider();
 		const models = await config.refreshModels?.(context(stored));
-		expect(models).toMatchObject([{ id: alias.id, compat: { supportsReasoningEffort: false } }]);
+		expect(models?.find((m) => m.id === alias.id)).toMatchObject({ compat: { supportsReasoningEffort: false } });
 	});
 
 	it("updates the native store after authenticated discovery and preserves the new catalog on repeated refreshes", async () => {

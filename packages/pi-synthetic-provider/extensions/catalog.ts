@@ -75,7 +75,7 @@ function restore(stored: Store | undefined): SyntheticModelConfig[] {
  */
 export function createCatalog(startup: FetchSyntheticModelsResult) {
 	let current = startup.models;
-	let pending = startup.source === "live" ? startup.rows : undefined;
+	let pending = startup.source === "live" ? startup : undefined;
 	let hasLive = startup.source === "live";
 	const refreshModels: Refresh = async (context) => {
 		if (context.signal.aborted) return current;
@@ -86,15 +86,23 @@ export function createCatalog(startup: FetchSyntheticModelsResult) {
 		// Keep forced results local until Pi accepts this refresh generation.
 		const discovery = pending;
 		const force = context.allowNetwork && context.force && !isOffline();
+		const key = context.credential?.type === "api_key" ? context.credential.key : undefined;
 		const rows = force
-			? await fetchSyntheticCatalog(context.credential?.type === "api_key" ? context.credential.key : undefined, {
+			? await fetchSyntheticCatalog(key, {
 					signal: context.signal,
 					timeoutMs: SYNTHETIC_MODELS_FETCH_TIMEOUT_MS,
 				})
-			: discovery;
+			: discovery?.rows;
 		if (!rows || context.signal.aborted || pending !== discovery) return current;
 		const models = toSyntheticModelConfigs(rows, cached.length ? cached : current);
 		if (!models.length) return current;
+		// The public catalog cannot establish that an account-only pin was retired.
+		// Honor explicit exclusions, and prune missing pins on authenticated discovery.
+		const authenticated = force ? Boolean(key) : discovery?.authenticated;
+		if (!authenticated) {
+			const listed = new Set(rows.map((row) => row?.id));
+			models.push(...cached.filter((model) => model.id.startsWith("hf:") && !listed.has(model.id)));
+		}
 		const persist: Store = { models: models.map((model) => ({ ...model, ...endpoint })), checkedAt: Date.now() };
 		// Avoid rewriting Pi's shared file on every startup or session refresh.
 		if (!isDeepStrictEqual(context.stored?.models, persist.models)) {
@@ -125,7 +133,7 @@ export function createCatalog(startup: FetchSyntheticModelsResult) {
 			if (result.source === "live") {
 				current = result.models;
 				hasLive = true;
-				pending = result.rows;
+				pending = result;
 			}
 		},
 	};

@@ -98,7 +98,7 @@ export function getSyntheticModelOverrides(
 	const bare = { compat: SYNTHETIC_COMPAT };
 	if (model?.supported_features && !model.supported_features.includes("reasoning")) return bare;
 	const efforts = model?.reasoning_parameters?.efforts;
-	if (efforts !== undefined) {
+	if (efforts != null) {
 		return Array.isArray(efforts) ? (createReasoningOverrides(efforts) ?? bare) : bare;
 	}
 
@@ -139,7 +139,7 @@ export interface FetchSyntheticCatalogOptions {
 }
 
 export type FetchSyntheticModelsResult =
-	| { source: "live"; models: SyntheticModelConfig[]; rows: SyntheticModel[] }
+	| { source: "live"; models: SyntheticModelConfig[]; rows: SyntheticModel[]; authenticated: boolean }
 	| { source: "fallback"; models: SyntheticModelConfig[] };
 
 /**
@@ -187,35 +187,37 @@ export function toSyntheticModelConfigs(
 	const pinned = new Map<string, SyntheticModelOverrides>(
 		previous.filter((m) => m.id.startsWith("hf:")).map((m) => [m.id, m]),
 	);
-	// Resolve pinned controls first so alias results do not depend on catalog order.
+	// Validate each row before building either index. A malformed row must not
+	// poison a valid sibling or supply an alias with an unsafe effort map.
+	const supported = new Map<string, SyntheticModel>();
 	for (const row of rows) {
-		if (row.always_on === true && typeof row.id === "string" && row.id.startsWith("hf:")) {
-			pinned.set(row.id, getSyntheticModelOverrides(row.id, row, pinned));
-		}
+		if (row?.always_on !== true || typeof row.id !== "string" || !row.id.trim() || supported.has(row.id)) continue;
+		if (
+			row.supported_features != null &&
+			(!Array.isArray(row.supported_features) || !row.supported_features.includes("tools"))
+		)
+			continue;
+		if (row.input_modalities != null && !Array.isArray(row.input_modalities)) continue;
+		if (typeof (row.name || row.hugging_face_id || row.id) !== "string") continue;
+		if (
+			[row.context_length, row.max_output_length].some(
+				(limit) => limit != null && (!Number.isSafeInteger(limit) || limit <= 0),
+			)
+		)
+			continue;
+		const price = row.pricing;
+		if (
+			[price?.prompt, price?.completion, price?.input_cache_reads, price?.input_cache_writes].some(
+				(rate) => rate != null && typeof rate !== "string",
+			)
+		)
+			continue;
+		supported.set(row.id, row);
+		if (row.id.startsWith("hf:")) pinned.set(row.id, getSyntheticModelOverrides(row.id, row, pinned));
 	}
-	const ids = new Set<string>();
 	const models: SyntheticModelConfig[] = [];
-
-	for (const model of rows) {
-		// Only include always-on models.
-		// Treat null/missing supported_features as "all features supported"
-		// since the API only populates this field for Synthetic-hosted models.
-		if (model.always_on !== true) continue;
-		if (model.supported_features != null && !Array.isArray(model.supported_features))
-			throw new Error("Invalid model features");
-		if (model.supported_features && !model.supported_features.includes("tools")) continue;
-
-		const modelId = model.id;
-		if (typeof modelId !== "string" || !modelId.trim() || ids.has(modelId))
-			throw new Error("Invalid or duplicate Synthetic model id");
-		ids.add(modelId);
+	for (const [modelId, model] of supported) {
 		const displayName = model.name || model.hugging_face_id || modelId;
-		if (typeof displayName !== "string" || (model.input_modalities != null && !Array.isArray(model.input_modalities)))
-			throw new Error("Invalid Synthetic model metadata");
-		for (const limit of [model.context_length, model.max_output_length]) {
-			if (limit != null && (!Number.isSafeInteger(limit) || limit <= 0))
-				throw new Error("Invalid Synthetic token limit");
-		}
 
 		// Parse input modalities
 		const input: ("text" | "image")[] = ["text"];
@@ -270,7 +272,7 @@ export async function fetchSyntheticModelsWithSource(
 			return { models: getFallbackModels(), source: "fallback" };
 		}
 
-		return { models, source: "live", rows };
+		return { models, source: "live", rows, authenticated: Boolean(apiKey) };
 	} catch (error) {
 		if (options.notify) {
 			const errorMessage = error instanceof Error ? error.message : String(error);
