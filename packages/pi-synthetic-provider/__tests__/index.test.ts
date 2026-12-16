@@ -265,13 +265,14 @@ describe("pi-synthetic-provider", () => {
 		});
 	});
 
-	it("resolves syn:* and infinite:* alias overrides through the catalog target when effort metadata is absent", async () => {
+	it.each(["1017", "1214"])("resolves aliases without effort metadata when DeepSeek targets %s", async (snapshot) => {
+		// Exercise both the current target and a possible rotation to 1214.
 		const permalinks = [
-			["syn:large:text", "deepseek-ai/DeepSeek-V4.1-Flash-1017"],
+			["syn:large:text", `deepseek-ai/DeepSeek-V4.1-Flash-${snapshot}`],
 			["syn:small:text", "zai-org/GLM-4.7-Flash"],
 			["syn:large:vision", "moonshotai/Kimi-K3.1-Pro"],
 			["syn:small:vision", "thinkingmachines/Inkling-2-Mini"],
-			["infinite:small:vision", "deepseek-ai/DeepSeek-V4.1-Flash-1017"],
+			["infinite:small:vision", `deepseek-ai/DeepSeek-V4.1-Flash-${snapshot}`],
 		] as const;
 		vi.stubGlobal(
 			"fetch",
