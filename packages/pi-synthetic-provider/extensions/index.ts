@@ -104,10 +104,10 @@ export default async function (pi: ExtensionAPI) {
 		});
 		if (refreshed.source === "live") {
 			catalog.update(refreshed);
-			// Re-register to refresh Pi's selected model reference, then await the
-			// native cache pass even in short-lived print sessions.
-			pi.registerProvider("synthetic", catalog.config);
+			// Persist through the existing hook first. Re-registering updates Pi's
+			// selected model but starts a background refresh that supersedes writes.
 			await ctx.modelRegistry.refresh({ providers: ["synthetic"], allowNetwork: false });
+			pi.registerProvider("synthetic", catalog.config);
 		}
 	});
 

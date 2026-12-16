@@ -22,17 +22,19 @@ export function isOffline(): boolean {
 function restore(stored: Store | undefined): SyntheticModelConfig[] {
 	const models: SyntheticModelConfig[] = [];
 	const ids = new Set<string>();
-	if (!Array.isArray(stored?.models)) return models;
+	if (!stored || !Array.isArray(stored.models as unknown)) return models;
 	for (const row of stored.models) {
 		if (
 			!row ||
+			typeof row !== "object" ||
 			row.provider !== endpoint.provider ||
 			row.api !== endpoint.api ||
-			(row.type !== undefined && row.type !== "chat") ||
+			("type" in row && row.type !== undefined && row.type !== "chat") ||
 			typeof row.id !== "string" ||
 			!row.id.trim() ||
 			ids.has(row.id) ||
 			typeof row.name !== "string" ||
+			!row.name.trim() ||
 			typeof row.reasoning !== "boolean" ||
 			!Array.isArray(row.input) ||
 			!row.input.includes("text") ||
@@ -47,11 +49,10 @@ function restore(stored: Store | undefined): SyntheticModelConfig[] {
 		if (![input, output, cacheRead, cacheWrite].every((rate) => Number.isFinite(rate) && rate >= 0)) continue;
 		ids.add(row.id);
 		// Cached alias effort maps could describe a different target by now.
+		const levels = row.thinkingLevelMap;
 		const overrides =
-			row.reasoning && row.id.startsWith("hf:") && row.thinkingLevelMap
-				? createReasoningOverrides(
-						Object.values(row.thinkingLevelMap).filter((v): v is string => typeof v === "string"),
-					)
+			row.reasoning && row.id.startsWith("hf:") && levels && typeof levels === "object" && !Array.isArray(levels)
+				? createReasoningOverrides(Object.values(levels).filter((v): v is string => typeof v === "string"))
 				: undefined;
 		models.push({
 			id: row.id,
@@ -82,12 +83,12 @@ export function createCatalog(startup: FetchSyntheticModelsResult) {
 		const cached = restore(context.stored);
 		if (!hasLive && cached.length) current = cached;
 
-		// Startup and session_start already fetch. Also honor explicit Pi refreshes.
-		// Keep forced results local until Pi accepts this refresh generation.
+		// Retry on Pi's next network pass (including login) after a failed startup.
+		// A healthy session already fetched its catalog, unless Pi requests a refresh.
 		const discovery = pending;
-		const force = context.allowNetwork && context.force && !isOffline();
+		const fetchLive = context.allowNetwork && !isOffline() && (context.force || !hasLive);
 		const key = context.credential?.type === "api_key" ? context.credential.key : undefined;
-		const rows = force
+		const rows = fetchLive
 			? await fetchSyntheticCatalog(key, {
 					signal: context.signal,
 					timeoutMs: SYNTHETIC_MODELS_FETCH_TIMEOUT_MS,
@@ -98,7 +99,7 @@ export function createCatalog(startup: FetchSyntheticModelsResult) {
 		if (!models.length) return current;
 		// The public catalog cannot establish that an account-only pin was retired.
 		// Honor explicit exclusions, and prune missing pins on authenticated discovery.
-		const authenticated = force ? Boolean(key) : discovery?.authenticated;
+		const authenticated = fetchLive ? Boolean(key) : discovery?.authenticated;
 		if (!authenticated) {
 			const listed = new Set(rows.map((row) => row?.id));
 			models.push(...cached.filter((model) => model.id.startsWith("hf:") && !listed.has(model.id)));
@@ -106,7 +107,15 @@ export function createCatalog(startup: FetchSyntheticModelsResult) {
 		const persist: Store = { models: models.map((model) => ({ ...model, ...endpoint })), checkedAt: Date.now() };
 		// Avoid rewriting Pi's shared file on every startup or session refresh.
 		if (!isDeepStrictEqual(context.stored?.models, persist.models)) {
-			if (!(await context.publish({ persist }))) return current;
+			try {
+				if (!(await context.publish({ persist }))) return current;
+			} catch (error) {
+				// Pi also runs cache-only passes while synchronizing credentials. A
+				// failed disk write must not prevent login or poison the next pass.
+				if (context.force || context.signal.aborted || (error instanceof Error && error.name === "AbortError")) {
+					throw error;
+				}
+			}
 		}
 		if (!context.signal.aborted && pending === discovery) {
 			current = models;

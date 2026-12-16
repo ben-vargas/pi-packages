@@ -228,6 +228,77 @@ describe("Synthetic native catalog", () => {
 		expect(await config.refreshModels?.(ctx)).toMatchObject([{ id: pin.id }]);
 	});
 
+	it("keeps live metadata and credential changes usable when Pi cannot write the store", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "synthetic-readonly-"));
+		try {
+			const stored = await snapshot();
+			const write = vi.fn(async () => {
+				throw new Error("read-only catalog");
+			});
+			const runtime = await ModelRuntime.create({
+				authPath: join(dir, "auth.json"),
+				modelsPath: null,
+				allowModelNetwork: false,
+				modelsStore: {
+					read: async (provider) => (provider === "synthetic" ? stored : undefined),
+					write,
+					delete: vi.fn(),
+				},
+			});
+			fetchMock.mockResolvedValueOnce(response({ ...pin, name: "Updated", reasoning_parameters: undefined }));
+			const { config } = await loadProvider();
+			runtime.registerProvider("synthetic", config);
+			await runtime.refresh({ allowNetwork: false, providers: ["synthetic"] });
+			await vi.waitFor(() => expect(write).toHaveBeenCalled());
+			await runtime.setRuntimeApiKey("synthetic", "fake-override");
+			const calls = write.mock.calls.length;
+			await runtime.removeRuntimeApiKey("synthetic");
+			expect(write).toHaveBeenCalledTimes(calls);
+			expect(runtime.getModel("synthetic", pin.id)).toMatchObject({
+				name: "Updated",
+				thinkingLevelMap: { max: "max" },
+			});
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it("propagates aborted writes and explicit refresh failures without replacing live models", async () => {
+		fetchMock.mockResolvedValueOnce(response(pin));
+		const { config } = await loadProvider();
+		const ctx = context();
+		const controller = new AbortController();
+		ctx.publish.mockImplementationOnce(async () => {
+			controller.abort();
+			throw controller.signal.reason;
+		});
+		await expect(config.refreshModels?.({ ...ctx, signal: controller.signal })).rejects.toMatchObject({
+			name: "AbortError",
+		});
+		await config.refreshModels?.(ctx);
+		expect(ctx.publish).toHaveBeenCalledTimes(2);
+		fetchMock.mockResolvedValueOnce(response(alias));
+		ctx.publish.mockRejectedValueOnce(new Error("disk full"));
+		await expect(config.refreshModels?.({ ...ctx, allowNetwork: true, force: true })).rejects.toThrow("disk full");
+		expect(await config.refreshModels?.(ctx)).toMatchObject([{ id: pin.id }]);
+	});
+
+	it("recovers on a normal network refresh after login without extra healthy-session fetches", async () => {
+		vi.spyOn(console, "error").mockImplementation(() => {});
+		fetchMock.mockRejectedValueOnce(new Error("offline"));
+		const { config } = await loadProvider();
+		const ctx = { ...context(), allowNetwork: true, credential: { type: "api_key" as const, key: "fake-login" } };
+		vi.stubEnv("PI_OFFLINE", "1");
+		expect(await config.refreshModels?.(ctx)).toEqual(getFallbackModels());
+		vi.stubEnv("PI_OFFLINE", undefined);
+		fetchMock.mockResolvedValueOnce(response(pin));
+		expect(await config.refreshModels?.(ctx)).toMatchObject([{ id: pin.id }]);
+		expect(fetchMock.mock.calls.at(-1)?.[1]?.headers).toMatchObject({ Authorization: "Bearer fake-login" });
+		await config.refreshModels?.(ctx);
+		expect(ctx.publish).toHaveBeenCalledTimes(1);
+		expect(fetchMock).toHaveBeenCalledTimes(2);
+	});
+
 	it("treats the cache as data and ignores foreign, broken and duplicate entries", async () => {
 		const stored = await snapshot();
 		const row = stored.models[1];
@@ -237,6 +308,7 @@ describe("Synthetic native catalog", () => {
 			models: [
 				{ ...row, provider: "other" },
 				{ ...row, id: "" },
+				{ ...row, id: "hf:example/blank", name: "   " },
 				{ ...row, baseUrl: "https://invalid.example", headers: { Authorization: "secret" } },
 				row,
 			],
@@ -246,6 +318,11 @@ describe("Synthetic native catalog", () => {
 		expect(JSON.stringify(models)).not.toMatch(/secret|invalid\.example/);
 		await start({}, { hasUI: true, modelRegistry: { getApiKeyForProvider: vi.fn().mockResolvedValue("fake") } });
 		expect(fetchMock).toHaveBeenCalledTimes(1);
+		const invalidLevels = { ...row, thinkingLevelMap: ["max"] } as unknown as typeof row;
+		const corrupt = await loadProvider();
+		expect(await corrupt.config.refreshModels?.(context({ models: [invalidLevels] }))).toMatchObject([
+			{ id: pin.id, compat: { supportsReasoningEffort: false } },
+		]);
 		const cold = await loadProvider();
 		expect(await cold.config.refreshModels?.(context({ models: [{ ...row, id: "" }] }))).toEqual(getFallbackModels());
 		expect(ctx.publish).not.toHaveBeenCalled();
@@ -319,11 +396,16 @@ describe("Synthetic native catalog", () => {
 		const { config, start, registerProvider } = await loadProvider();
 		const ctx = context();
 		await config.refreshModels?.(ctx);
-		const refresh = vi.fn(async () => registerProvider.mock.calls.at(-1)?.[1].refreshModels(ctx));
+		const refresh = vi.fn(async () => {
+			expect(registerProvider).toHaveBeenCalledTimes(1);
+			await config.refreshModels?.(ctx);
+		});
 		await start(
 			{},
 			{ hasUI: true, modelRegistry: { getApiKeyForProvider: vi.fn().mockResolvedValue("api-key"), refresh } },
 		);
+		expect(registerProvider).toHaveBeenCalledTimes(2);
+		expect(registerProvider.mock.invocationCallOrder[1]).toBeGreaterThan(ctx.publish.mock.invocationCallOrder[1]);
 		expect(fetchMock.mock.calls[1][1]?.headers).toMatchObject({ Authorization: "Bearer api-key" });
 		expect(ctx.publish).toHaveBeenCalledTimes(2);
 		expect(ctx.publish.mock.calls[1][0].persist?.models.map((m) => m.id)).toEqual(["hf:example/private"]);
