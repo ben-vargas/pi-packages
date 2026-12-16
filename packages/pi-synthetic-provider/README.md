@@ -82,6 +82,8 @@ Pi tries these sources in order before choosing a saved default, resuming a sess
 
 After upgrading, start Pi online once per profile to populate its store. With `pi --offline` or `PI_OFFLINE=1`, automatic discovery skips both network requests. A pinned `hf:*` model missing from the store may fail to resolve or cause Pi to select another model. Check the selected model before sending a prompt. Inference still requires connectivity.
 
+Without a Synthetic API key, Pi’s model picker may warn that it could not refresh Synthetic. Public startup discovery and saved models still work. Configure a key to enable authenticated refreshes and inference.
+
 ### Reasoning levels
 
 Live `reasoning_parameters.efforts` determine the available thinking levels. When Synthetic omits efforts for a pinned model, the provider can reuse the saved levels for that exact ID. Explicitly disabled reasoning and empty or unrecognized effort lists suppress `reasoning_effort`.

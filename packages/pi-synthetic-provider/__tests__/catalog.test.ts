@@ -189,7 +189,9 @@ describe("Synthetic native catalog", () => {
 		};
 		try {
 			const first = await boot();
-			await first.session(pin, { ...pin, id: privateId });
+			// The authenticated listing puts the private pin first. Public startup
+			// appends it, which should not trigger a write for order alone.
+			await first.session({ ...pin, id: privateId }, pin);
 			const file = await vi.waitFor(() => {
 				const saved = readFileSync(options.modelsStorePath, "utf8");
 				expect(saved).toContain(privateId);

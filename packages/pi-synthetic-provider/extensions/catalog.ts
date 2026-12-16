@@ -105,8 +105,15 @@ export function createCatalog(startup: FetchSyntheticModelsResult) {
 			models.push(...cached.filter((model) => model.id.startsWith("hf:") && !listed.has(model.id)));
 		}
 		const persist: Store = { models: models.map((model) => ({ ...model, ...endpoint })), checkedAt: Date.now() };
-		// Avoid rewriting Pi's shared file on every startup or session refresh.
-		if (!isDeepStrictEqual(context.stored?.models, persist.models)) {
+		// Retained account pins may appear in a different position on public
+		// startup. Keep the live order, but don't rewrite Pi's file for order alone.
+		const stored = context.stored?.models;
+		const byId = new Map(persist.models.map((model) => [model.id, model]));
+		const unchanged =
+			stored?.length === models.length &&
+			cached.length === models.length &&
+			stored.every((model) => isDeepStrictEqual(model, byId.get(model.id)));
+		if (!unchanged) {
 			try {
 				if (!(await context.publish({ persist }))) return current;
 			} catch (error) {
