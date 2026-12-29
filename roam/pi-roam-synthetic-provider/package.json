@@ -1,6 +1,6 @@
 {
 	"name": "@benvargas/pi-roam-synthetic-provider",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"description": "Synthetic (synthetic.new) as a model provider in Pi Roam: sign in with an API key, with a live, refreshable list of its models.",
 	"keywords": [
 		"pi-roam-plugin",
