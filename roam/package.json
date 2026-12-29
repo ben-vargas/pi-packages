@@ -1,0 +1,16 @@
+{
+	"name": "pi-roam-packages",
+	"version": "1.0.0",
+	"private": true,
+	"description": "Plugins for Pi Roam: a workspace of its own, apart from the Pi packages' tools and versions",
+	"license": "MIT",
+	"type": "module",
+	"workspaces": [
+		"pi-roam-*"
+	],
+	"scripts": {
+		"check": "npm run check --workspaces",
+		"test": "npm test --workspaces",
+		"test:page": "npm run test:page --workspaces"
+	}
+}
