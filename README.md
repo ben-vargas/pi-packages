@@ -36,11 +36,13 @@ These are for Pi Roam, not the Pi CLI. `pi install` ignores them.
 |--------|-------------|
 | [@benvargas/pi-roam-synthetic-provider](./roam/pi-roam-synthetic-provider/) | [Synthetic](https://synthetic.new) as a model provider, with a live, refreshable model list |
 
-Install one with **Add plugin** on Pi Roam's Plugins page, or from a terminal:
+In the Pi Roam Mac app, choose **Add plugin** on the Plugins page and enter:
 
-```bash
-pi-roam plugin install npm:@benvargas/pi-roam-synthetic-provider
+```text
+git:github.com/ben-vargas/pi-packages@main
 ```
+
+This needs Git and npm on your Mac. The desktop apps can't install `npm:` sources yet ([earendil-works/pi#13504](https://github.com/earendil-works/pi/issues/13504)). Each plugin's README has the other ways to install it.
 
 ## Install All
 

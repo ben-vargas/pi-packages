@@ -6,13 +6,37 @@ This is the Pi Roam counterpart of the Pi CLI extension [`@benvargas/pi-syntheti
 
 ## Install
 
-On Pi Roam's Plugins page, choose **Add plugin** and enter `npm:@benvargas/pi-roam-synthetic-provider`. Or from a terminal:
+It needs Pi Roam 1.12 or a later 1.x version. The way to install it depends on how you run Pi Roam: the desktop apps can't install `npm:` sources yet ([earendil-works/pi#13504](https://github.com/earendil-works/pi/issues/13504)).
+
+### Mac app
+
+On the Plugins page, choose **Add plugin** and enter:
+
+```text
+git:github.com/ben-vargas/pi-packages@main
+```
+
+Your Mac needs Git and npm installed. This follows the whole repository, so Pi Roam may offer an update when something other than this plugin changed.
+
+### Any app, from npm
+
+Install the package with your own npm, then add its folder:
+
+```sh
+npm install --prefix ~/pi-plugins --omit=peer @benvargas/pi-roam-synthetic-provider
+```
+
+On the Plugins page, choose **Add plugin** and enter `~/pi-plugins/node_modules/@benvargas/pi-roam-synthetic-provider`. `--omit=peer` keeps npm from downloading a second copy of Pi Roam.
+
+To update, run the same command with `@latest` after the package's name, then choose **Apply** on the Plugins page.
+
+### Pi Roam on your own Node
+
+If you run Pi Roam with a Node that includes npm, it installs the package itself:
 
 ```sh
 pi-roam plugin install npm:@benvargas/pi-roam-synthetic-provider
 ```
-
-It needs Pi Roam 1.12 or a later 1.x version.
 
 ## Use
 
