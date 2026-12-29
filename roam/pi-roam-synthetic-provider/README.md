@@ -1,0 +1,63 @@
+# Synthetic
+
+[Synthetic](https://synthetic.new) as a model provider in Pi Roam: sign in with an API key and use its models in any session, from a live list you can refresh.
+
+This is the Pi Roam counterpart of the Pi CLI extension [`@benvargas/pi-synthetic-provider`](https://github.com/ben-vargas/pi-packages/tree/main/packages/pi-synthetic-provider). The two install separately and share no settings or keys.
+
+## Install
+
+On Pi Roam's Plugins page, choose **Add plugin** and enter `npm:@benvargas/pi-roam-synthetic-provider`. Or from a terminal:
+
+```sh
+pi-roam plugin install npm:@benvargas/pi-roam-synthetic-provider
+```
+
+It needs Pi Roam 1.12 or a later 1.x version.
+
+## Use
+
+1. Open the Settings of the place whose sessions should use Synthetic. Global covers every session.
+2. Choose **+ New**, then **Model provider**, then **Synthetic**.
+3. Enter your Synthetic API key, choose **Continue**, then **Make**.
+4. Choose a Synthetic model in any session's model picker there.
+
+The provider's Settings show its models and when they were last refreshed. Its Admin (you, if you made it) can also refresh them, sign in again with another key, and change the prompt cache settings where a model has them.
+
+If you added Synthetic as a compatible endpoint before, make this provider first, switch your sessions to it, then delete the endpoint.
+
+## Models
+
+- The list is Synthetic's own: always-on chat models that take tools, with their prices, limits and reasoning levels.
+- Pi fetches it when you sign in, then every four hours while a page or session is using the provider, and when you choose **Refresh models**.
+- A failed refresh keeps the last good list and is tried again after 15 minutes.
+- Until the first list arrives, the `syn:` and `infinite:` aliases are offered with estimated prices and limits.
+
+## Good to know
+
+- **Synthetic doesn't check a key when it lists models.** A mistyped key signs in and lists models, then fails on the first message. Use **Sign in again** to correct it.
+- **Your key** is encrypted in Pi's vault and deleted with the provider. The server hands it to a session's worker for each request. It's never shown to people or in what agents read.
+- **Signing in again** drops the old key and its model list, then fetches the new key's.
+- Quota isn't shown. The Pi CLI extension has `/synthetic-quota` for that.
+
+## Develop
+
+From the repository's `roam/` folder, with Node 26.15.1 or newer:
+
+```sh
+npm ci --ignore-scripts
+npm run check
+npm test
+npm run test:page   # needs Chrome or Chromium; CHROMIUM_BIN names one it doesn't find
+```
+
+`shared/` is an exact copy of the Pi CLI extension's `extensions/shared/`. Edit it there, then run `npm run sync` in this plugin's folder. If the change gives models other values or fields, also raise `LIST_FORMAT` in `models.ts`, so saved lists are fetched again.
+
+To try a change in your own Pi, add this folder as a plugin source, then choose **Apply** after each edit:
+
+```sh
+pi-roam plugin install ./pi-roam-synthetic-provider
+```
+
+## License
+
+MIT

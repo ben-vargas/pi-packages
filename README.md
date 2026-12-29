@@ -28,6 +28,20 @@ Each package has its own README with setup instructions, usage, and configuratio
 
 Security notes and dependency audit status are tracked in `SECURITY.md`.
 
+## Pi Roam Plugins
+
+These are for Pi Roam, not the Pi CLI. `pi install` ignores them.
+
+| Plugin | Description |
+|--------|-------------|
+| [@benvargas/pi-roam-synthetic-provider](./roam/pi-roam-synthetic-provider/) | [Synthetic](https://synthetic.new) as a model provider, with a live, refreshable model list |
+
+Install one with **Add plugin** on Pi Roam's Plugins page, or from a terminal:
+
+```bash
+pi-roam plugin install npm:@benvargas/pi-roam-synthetic-provider
+```
+
 ## Install All
 
 Install every package in this repo with a single command:
@@ -103,7 +117,7 @@ pi remove npm:@benvargas/pi-model-sort
 
 ## Contributing
 
-Each package under `packages/` is independent with its own `package.json`. There is no shared build system — each package is self-contained.
+Each package under `packages/` is independent with its own `package.json`. Pi Roam plugins are in `roam/`, a separate npm workspace that needs Node 26; see [AGENTS.md](./AGENTS.md#pi-roam-plugins). There is no shared build system — each package is self-contained.
 
 ### Testing locally
 

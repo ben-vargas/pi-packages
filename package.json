@@ -26,6 +26,11 @@
     "coding-assistant",
     "synthetic"
   ],
+  "chord": {
+    "plugins": [
+      "roam/pi-roam-*"
+    ]
+  },
   "pi": {
     "extensions": [
       "./packages/pi-synthetic-provider/extensions/index.ts",

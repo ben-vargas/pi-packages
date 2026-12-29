@@ -7,6 +7,7 @@
   - `__tests__/` for Vitest tests (e.g., `index.test.ts`, `helpers.test.ts`).
   - `README.md`, `package.json`, and `LICENSE` per package.
 - Root-level configs live in `biome.json`, `tsconfig.json`, and `vitest.config.ts`.
+- Pi Roam plugins live in `roam/pi-roam-*`, a second npm workspace with its own lockfile, versions and tools. See "Pi Roam Plugins" below.
 
 ## Build, Test, and Development Commands
 Run these from the repo root unless noted:
@@ -20,6 +21,21 @@ Run these from the repo root unless noted:
 Local package testing:
 - `cd packages/<package-name>`
 - `pi -e .` — run the package in pi without installing.
+
+## Pi Roam Plugins
+`roam/` is apart from `packages/` on purpose. Pi Roam needs Node 26.15.1 or newer and its own TypeScript and Biome versions, and mixing Pi package versions in one install breaks its tests (`expected a schema`).
+
+Run these from `roam/`, with Node 26:
+- `npm ci --ignore-scripts`: install.
+- `npm run check`: the shared copy, TypeScript, Biome and `pi-roam plugin check`.
+- `npm test`: server tests (`node:test`), each in a whole Pi with a fake network.
+- `npm run test:page`: page tests, in Chrome or Chromium.
+
+Rules:
+- Name a plugin's folder `roam/pi-roam-<name>` and its package `@benvargas/pi-roam-<name>`. The root `chord.plugins` finds it by that name.
+- Keep `node_modules` at `roam/`. Pi Roam refuses to build a plugin against a copy of itself inside the plugin's own folder.
+- A plugin can't import from `packages/`: Pi Roam builds it from its own folder. Synthetic's shared code has one source, `packages/pi-synthetic-provider/extensions/shared/`. Edit it there, then run `npm run sync` in `roam/pi-roam-synthetic-provider/`. CI fails when the copy differs.
+- Shared code imports nothing, so it works in both hosts.
 
 ## Coding Style & Naming Conventions
 - Language: TypeScript.
