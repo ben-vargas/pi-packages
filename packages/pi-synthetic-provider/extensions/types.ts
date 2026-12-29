@@ -2,33 +2,7 @@
  * Shared type definitions for the Synthetic provider extension.
  */
 
-export interface SyntheticModel {
-	id: string;
-	hugging_face_id: string;
-	name: string;
-	alias_of?: string | null;
-	input_modalities: string[];
-	output_modalities: string[];
-	context_length: number;
-	max_output_length: number;
-	pricing: {
-		prompt?: string;
-		completion?: string;
-		input_cache_reads?: string;
-		input_cache_writes?: string;
-	};
-	supported_features?: string[];
-	reasoning_parameters?: {
-		efforts?: string[];
-	};
-	always_on?: boolean;
-	provider?: string;
-	datacenters?: { country_code: string }[];
-}
-
-export interface SyntheticModelsResponse {
-	data: SyntheticModel[];
-}
+export type { SyntheticModel, SyntheticModelsResponse } from "./shared/catalog.js";
 
 export interface QuotaBucket {
 	limit: number;
