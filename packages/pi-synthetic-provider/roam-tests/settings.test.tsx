@@ -1,6 +1,10 @@
 // The Synthetic kind's Make step and Settings in a page of a real browser on a real Pi: a key typed, the login made and
 // refreshed, what a failed refresh says, and what a reader gets. Needs Chrome or Chromium (`CHROMIUM_BIN` names one it
 // doesn't find by itself).
+//
+// Outside `roam/`, since the runner takes a plugin's folder for all of it and this one shares the extension's code; so the
+// server is told of the plugin here, and the page is given its facet below.
+// roam-test: plugins packages/pi-synthetic-provider
 
 import assert from "node:assert/strict";
 import { it } from "node:test";
@@ -8,8 +12,10 @@ import type { InputOf } from "@earendil-works/pi-roam/v1";
 import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import type { MakeProps } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
-import { SyntheticProvider } from "../contract.ts";
-import { SyntheticMake } from "../settings.tsx";
+import { SyntheticProvider } from "../roam/contract.ts";
+import { syntheticPlugin } from "../roam/plugin.ts";
+import { SyntheticMake } from "../roam/settings.tsx";
+import syntheticWeb from "../roam/web.tsx";
 import { answers, fails, signsInElsewhere } from "./settings.node.ts";
 
 type Props = MakeProps<InputOf<typeof SyntheticProvider>>;
@@ -27,7 +33,11 @@ async function typeKey(page: ComponentPage, form: string, key: string): Promise<
 }
 
 it("signs in with a typed key, then shows the login's models, refreshes them and says when it can't", async () => {
-	const page = await componentPage({ as: "admin", expectErrors: "a refresh fails on purpose" });
+	const page = await componentPage({
+		as: "admin",
+		expectErrors: "a refresh fails on purpose",
+		facets: [{ name: syntheticPlugin.name, facet: syntheticWeb }],
+	});
 	await answers("syn_page_1", ["hf:a/one", "hf:b/two"]);
 	let state: State | undefined;
 	const onState = (next: State) => {

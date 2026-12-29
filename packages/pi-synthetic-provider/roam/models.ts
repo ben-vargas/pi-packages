@@ -4,8 +4,8 @@
 import type { JsonValue, Model } from "@earendil-works/pi-roam/v1";
 import type { ModelInfo } from "@earendil-works/pi-roam/v1/providers";
 import { modelDefinition, modelInfo } from "@earendil-works/pi-roam/v1/server/providers";
+import { SYNTHETIC_API_BASE_URL, SYNTHETIC_COMPAT, type SyntheticModelConfig } from "../extensions/shared/catalog.ts";
 import { SYNTHETIC_TYPE } from "./contract.ts";
-import { SYNTHETIC_API_BASE_URL, SYNTHETIC_COMPAT, type SyntheticModelConfig } from "./shared/catalog.ts";
 
 /** The API Synthetic speaks, as pi-ai names it. */
 const API = "openai-completions";

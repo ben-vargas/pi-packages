@@ -3,7 +3,7 @@
 import { BACKGROUND_CONTEXT as context, type PersonId } from "@earendil-works/pi-roam/v1";
 import { CredentialSignIns } from "@earendil-works/pi-roam/v1/server/auth";
 import { caseServer } from "@earendil-works/pi-roam/v1/testing";
-import { FLOW } from "../sign-in.ts";
+import { FLOW } from "../roam/sign-in.ts";
 import { FakeSynthetic, row } from "./support.ts";
 
 /** Synthetic for the whole process: a list is fetched in the background, also after its case. */

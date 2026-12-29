@@ -5,9 +5,9 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import type { Model, Provider } from "@earendil-works/pi-roam/v1";
-import { offeredModels, savedModel } from "../models.ts";
-import { syntheticRequests } from "../requests.ts";
-import { SYNTHETIC_API_BASE_URL, toSyntheticModelConfigs } from "../shared/catalog.ts";
+import { SYNTHETIC_API_BASE_URL, toSyntheticModelConfigs } from "../extensions/shared/catalog.ts";
+import { offeredModels, savedModel } from "../roam/models.ts";
+import { syntheticRequests } from "../roam/requests.ts";
 import { row } from "./support.ts";
 
 /** A transcript as Pi Roam's harness hands it over: pi-ai marks one it made with a type alone. */
@@ -88,10 +88,7 @@ it("an error the request ends with doesn't hold the key, however it came", async
 			const answer = await events.result();
 			assert.equal(answer.stopReason, "error", `${kind}, ${name}`);
 			assert.ok(answer.errorMessage, `${kind}, ${name}: it says something`);
-			assert.ok(
-				!JSON.stringify([seen, answer]).includes(key.slice(0, 12)),
-				`${kind}, ${name}: ${answer.errorMessage}`,
-			);
+			assert.ok(!JSON.stringify([seen, answer]).includes(key.slice(0, 12)), `${kind}, ${name}: ${answer.errorMessage}`);
 		}
 	}
 });
@@ -107,8 +104,7 @@ it("an error's message stays one, whatever word the key starts with", async (t) 
 });
 
 it("keeps the rest of an error's text, by which pi tells a full context", async (t) => {
-	const message =
-		"This model's maximum context length is 1000 tokens. However, your messages resulted in 2000 tokens.";
+	const message = "This model's maximum context length is 1000 tokens. However, your messages resulted in 2000 tokens.";
 	t.mock.method(globalThis, "fetch", async () => Response.json({ error: { message } }, { status: 400 }));
 	const options = { apiKey: "syn_secret_123456", maxRetries: 0 };
 	const answer = await syntheticRequests().streamSimple(model(), transcript, options).result();

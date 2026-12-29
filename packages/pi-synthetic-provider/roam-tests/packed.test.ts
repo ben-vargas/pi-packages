@@ -10,21 +10,29 @@ import { it } from "node:test";
 import { promisify } from "node:util";
 import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/pi-roam/v1";
 import { within } from "@earendil-works/pi-roam/v1/testing";
-import { FakeSynthetic, made, ROOT, row, startPi } from "./support.ts";
+import { FakeSynthetic, made, PACKAGE, row, startPi } from "./support.ts";
 
 const run = promisify(execFile);
 
 it("the packed plugin loads in a Pi, makes a login and lists its models", async (t) => {
 	const folder = await realpath(await mkdtemp(join(tmpdir(), "synthetic-packed-")));
 	t.after(() => rm(folder, { recursive: true, force: true }));
-	const { stdout } = await run("npm", ["pack", "--json", "--pack-destination", folder], { cwd: ROOT });
+	const { stdout } = await run("npm", ["pack", "--json", "--pack-destination", folder], { cwd: PACKAGE });
 	const [packed] = JSON.parse(stdout) as [{ filename: string; files: { path: string }[] }];
 	const files = packed.files.map(({ path }) => path);
-	for (const path of ["plugin.json", "server.ts", "worker.ts", "web.tsx", "shared/catalog.ts", "LICENSE"]) {
+	for (const path of [
+		"extensions/index.ts",
+		"extensions/shared/catalog.ts",
+		"roam/plugin.json",
+		"roam/server.ts",
+		"roam/worker.ts",
+		"roam/web.tsx",
+		"LICENSE",
+	]) {
 		assert.ok(files.includes(path), `${path} is packed`);
 	}
 	assert.deepEqual(
-		files.filter((path) => /^(test|scripts|node_modules)\/|^(tsconfig|biome)\.json$/.test(path)),
+		files.filter((path) => /(^|\/)(roam-tests|__tests__|node_modules)\/|(tsconfig(\.\w+)?|biome)\.json$/.test(path)),
 		[],
 	);
 	await run("tar", ["-xzf", join(folder, packed.filename), "-C", folder]);

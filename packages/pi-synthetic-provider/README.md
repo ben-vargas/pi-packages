@@ -1,6 +1,8 @@
 # @benvargas/pi-synthetic-provider
 
-[Synthetic](https://synthetic.new) model provider for [pi](https://github.com/badlogic/pi-mono), the AI coding agent.
+[Synthetic](https://synthetic.new) model provider for [pi](https://github.com/badlogic/pi-mono), the AI coding agent, and for Pi Roam.
+
+This page covers the Pi CLI. For Pi Roam, see [the plugin's README](https://github.com/ben-vargas/pi-packages/tree/main/packages/pi-synthetic-provider/roam#readme).
 
 ## Features
 

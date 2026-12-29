@@ -3,8 +3,8 @@
 
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { configOf, offeredModels, savedModel } from "../models.ts";
-import { getFallbackModels, SYNTHETIC_API_BASE_URL, toSyntheticModelConfigs } from "../shared/catalog.ts";
+import { getFallbackModels, SYNTHETIC_API_BASE_URL, toSyntheticModelConfigs } from "../extensions/shared/catalog.ts";
+import { configOf, offeredModels, savedModel } from "../roam/models.ts";
 import { row } from "./support.ts";
 
 const configs = [

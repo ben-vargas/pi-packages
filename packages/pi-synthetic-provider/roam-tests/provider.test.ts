@@ -9,8 +9,8 @@ import { BACKGROUND_CONTEXT as context, type Source, until } from "@earendil-wor
 import type { AttemptId } from "@earendil-works/pi-roam/v1/auth";
 import { Secrets } from "@earendil-works/pi-roam/v1/server/secrets";
 import { ids, modelProviderCases, within } from "@earendil-works/pi-roam/v1/testing";
-import { ListValue, SyntheticAccount } from "../account.ts";
-import { SyntheticProvider, type SyntheticProviderId } from "../contract.ts";
+import { ListValue, SyntheticAccount } from "../roam/account.ts";
+import { SyntheticProvider, type SyntheticProviderId } from "../roam/contract.ts";
 import {
 	FakeSynthetic,
 	keyKept,

@@ -24,13 +24,13 @@ import {
 	thingsStore,
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
-import { ListValue, LoginValue } from "../account.ts";
-import { SyntheticProvider, type SyntheticProviderId } from "../contract.ts";
-import { SYNTHETIC_MODELS_ENDPOINT, type SyntheticModel } from "../shared/catalog.ts";
-import { FLOW } from "../sign-in.ts";
+import { SYNTHETIC_MODELS_ENDPOINT, type SyntheticModel } from "../extensions/shared/catalog.ts";
+import { ListValue, LoginValue } from "../roam/account.ts";
+import { SyntheticProvider, type SyntheticProviderId } from "../roam/contract.ts";
+import { FLOW } from "../roam/sign-in.ts";
 
-/** The plugin's folder. */
-export const ROOT = fileURLToPath(new URL("../", import.meta.url));
+/** The package: the Pi Roam plugin in `roam/`, and the code it shares with the Pi extension beside it. */
+export const PACKAGE = fileURLToPath(new URL("../", import.meta.url));
 
 /** A person of the test's. */
 export type Person = Extract<PiRoamPrincipal, { kind: "person" }>;
@@ -116,8 +116,8 @@ export type Pi = {
 /** A login as a caller holds it. */
 export type Login = Reference<typeof SyntheticProvider.contract>;
 
-/** Starts a Pi with `plugin` (its folder; this one by default) and the built-ins a login needs. */
-export async function startPi(plugin = ROOT): Promise<Pi> {
+/** Starts a Pi with the plugin of package `plugin` (this one by default) and the built-ins a login needs. */
+export async function startPi(plugin = PACKAGE): Promise<Pi> {
 	return piOn(await testServer({ plugins: [plugin], leaveOut: LEFT_OUT }, context));
 }
 

@@ -4,19 +4,19 @@
 import assert from "node:assert/strict";
 import { after, before, it } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { pathToFileURL } from "node:url";
+
 import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/pi-roam/v1";
 import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { ids, within } from "@earendil-works/pi-roam/v1/testing";
-import { FakeSynthetic, made, type Pi, ROOT, row, startPi } from "./support.ts";
+import { FakeSynthetic, made, type Pi, row, startPi } from "./support.ts";
 
 let synthetic: FakeSynthetic;
 let pi: Pi;
 const options = process.env.NODE_OPTIONS;
 before(async () => {
 	// A worker inherits the environment: its network is the fake's from its first line.
-	const fake = `--import=${pathToFileURL(`${ROOT}test/fake-synthetic.mjs`).href}`;
+	const fake = `--import=${new URL("./fake-synthetic.mjs", import.meta.url).href}`;
 	process.env.NODE_OPTIONS = options === undefined ? fake : `${options} ${fake}`;
 	synthetic = new FakeSynthetic();
 	pi = await startPi();

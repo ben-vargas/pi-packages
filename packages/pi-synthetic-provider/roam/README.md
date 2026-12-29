@@ -2,7 +2,7 @@
 
 [Synthetic](https://synthetic.new) as a model provider in Pi Roam: sign in with an API key and use its models in any session, from a live list you can refresh.
 
-This is the Pi Roam counterpart of the Pi CLI extension [`@benvargas/pi-synthetic-provider`](https://github.com/ben-vargas/pi-packages/tree/main/packages/pi-synthetic-provider). The two install separately and share no settings or keys.
+This is the Pi Roam half of [`@benvargas/pi-synthetic-provider`](https://github.com/ben-vargas/pi-packages/tree/main/packages/pi-synthetic-provider). The same package is also an extension for the Pi CLI. Each is installed in its own app, and they share no settings or keys.
 
 ## Install
 
@@ -23,10 +23,10 @@ Your Mac needs Git and npm installed. This follows the whole repository, so Pi R
 Install the package with your own npm, then add its folder:
 
 ```sh
-npm install --prefix ~/pi-plugins --omit=peer @benvargas/pi-roam-synthetic-provider
+npm install --prefix ~/pi-plugins --omit=peer @benvargas/pi-synthetic-provider
 ```
 
-On the Plugins page, choose **Add plugin** and enter `~/pi-plugins/node_modules/@benvargas/pi-roam-synthetic-provider`. `--omit=peer` keeps npm from downloading a second copy of Pi Roam.
+On the Plugins page, choose **Add plugin** and enter `~/pi-plugins/node_modules/@benvargas/pi-synthetic-provider`. `--omit=peer` keeps npm from downloading a second copy of Pi Roam.
 
 To update, run the same command with `@latest` after the package's name, then choose **Apply** on the Plugins page.
 
@@ -35,7 +35,7 @@ To update, run the same command with `@latest` after the package's name, then ch
 If you run Pi Roam with a Node that includes npm, it installs the package itself:
 
 ```sh
-pi-roam plugin install npm:@benvargas/pi-roam-synthetic-provider
+pi-roam plugin install npm:@benvargas/pi-synthetic-provider
 ```
 
 ## Use
@@ -65,22 +65,7 @@ If you added Synthetic as a compatible endpoint before, make this provider first
 
 ## Develop
 
-From the repository's `roam/` folder, with Node 26.15.1 or newer:
-
-```sh
-npm ci --ignore-scripts
-npm run check
-npm test
-npm run test:page   # needs Chrome or Chromium; CHROMIUM_BIN names one it doesn't find
-```
-
-`shared/` is an exact copy of the Pi CLI extension's `extensions/shared/`. Edit it there, then run `npm run sync` in this plugin's folder. If the change gives models other values or fields, also raise `LIST_FORMAT` in `models.ts`, so saved lists are fetched again.
-
-To try a change in your own Pi, add this folder as a plugin source, then choose **Apply** after each edit:
-
-```sh
-pi-roam plugin install ./pi-roam-synthetic-provider
-```
+See [AGENTS.md](https://github.com/ben-vargas/pi-packages/blob/main/AGENTS.md#pi-roam-plugins) in the repository. To try a change in your own Pi, add the `packages/pi-synthetic-provider` folder of your clone as a plugin source, then choose **Apply** after each edit.
 
 ## License
 
