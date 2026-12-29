@@ -3,10 +3,11 @@
  */
 
 import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
-import { SYNTHETIC_COMPAT, SYNTHETIC_MODELS_ENDPOINT } from "./config.js";
-import { parsePrice } from "./formatting.js";
-import { fetchJsonWithTimeout } from "./http.js";
-import type { SyntheticModel, SyntheticModelsResponse } from "./types.js";
+import * as catalog from "./shared/catalog.js";
+import type { SyntheticModel } from "./types.js";
+
+export type { FetchSyntheticCatalogOptions } from "./shared/catalog.js";
+export { fetchSyntheticCatalog } from "./shared/catalog.js";
 
 // Historical exports remain available for deep imports. Discovery does not depend on this list.
 export const GLM_5_3_MODEL_ID = "hf:zai-org/GLM-5.3";
@@ -39,79 +40,31 @@ export const DEEPSEEK_V4_1_FLASH_MODEL_ID = "hf:deepseek-ai/DeepSeek-V4.1-Flash"
  * models; Synthetic only serves chat models, and those entries omit `type`.
  */
 export type SyntheticModelConfig = Exclude<ProviderModelConfig, { type: "image" | "classifier" }>;
-type SyntheticModelOverrides = Pick<SyntheticModelConfig, "compat"> &
-	Partial<Pick<SyntheticModelConfig, "reasoning" | "thinkingLevelMap">>;
-type SyntheticThinkingLevel = keyof NonNullable<SyntheticModelConfig["thinkingLevelMap"]>;
-/**
- * A `Map` rather than a plain object so inherited keys such as `constructor`,
- * `toString`, or `__proto__` in a catalog effort list never resolve to a level.
- */
-const REASONING_EFFORT_LEVELS = new Map<string, SyntheticThinkingLevel>([
-	["none", "off"],
-	["off", "off"],
-	["minimal", "minimal"],
-	["low", "low"],
-	["medium", "medium"],
-	["high", "high"],
-	["xhigh", "xhigh"],
-	["max", "max"],
-]);
+type SyntheticModelOverrides = catalog.SyntheticModelOverrides<SyntheticModelConfig["compat"]>;
 
-export function createReasoningOverrides(efforts: readonly string[]): SyntheticModelOverrides | undefined {
-	const thinkingLevelMap: NonNullable<SyntheticModelConfig["thinkingLevelMap"]> = {
-		off: null,
-		minimal: null,
-		low: null,
-		medium: null,
-		high: null,
-		xhigh: null,
-		max: null,
-	};
-	let hasKnownEffort = false;
+// The mapping is host-neutral and declares its own model type. These give it pi's, checked by the compiler.
 
-	for (const rawEffort of efforts) {
-		if (typeof rawEffort !== "string") continue;
-		const effort = rawEffort.trim();
-		const level = REASONING_EFFORT_LEVELS.get(effort.toLowerCase());
-		if (!level) continue;
-		thinkingLevelMap[level] = effort;
-		hasKnownEffort = true;
-	}
-
-	if (!hasKnownEffort) return undefined;
-	return {
-		reasoning: true,
-		compat: {
-			...SYNTHETIC_COMPAT,
-			supportsReasoningEffort: true,
-		},
-		thinkingLevelMap,
-	};
-}
+export const createReasoningOverrides: (efforts: readonly string[]) => SyntheticModelOverrides | undefined =
+	catalog.createReasoningOverrides;
 
 /** Aliases can change targets, so only a live row can establish their effort controls. */
-export function getSyntheticModelOverrides(
+export const getSyntheticModelOverrides: (
 	modelId: string,
 	model?: SyntheticModel,
 	pinned?: ReadonlyMap<string, SyntheticModelOverrides>,
-): SyntheticModelOverrides {
-	const bare = { compat: SYNTHETIC_COMPAT };
-	if (model?.supported_features && !model.supported_features.includes("reasoning")) return bare;
-	const efforts = model?.reasoning_parameters?.efforts;
-	if (efforts != null) {
-		return Array.isArray(efforts) ? (createReasoningOverrides(efforts) ?? bare) : bare;
-	}
+) => SyntheticModelOverrides = catalog.getSyntheticModelOverrides;
 
-	let target = modelId;
-	if (modelId.startsWith("syn:") || modelId.startsWith("infinite:")) {
-		const hf = model?.hugging_face_id;
-		if (!hf || typeof hf !== "string" || hf.includes(":")) return bare;
-		target = `hf:${hf}`;
-	}
-	const known = target.startsWith("hf:") ? pinned?.get(target) : undefined;
-	if (!known?.thinkingLevelMap) return bare;
-	return { reasoning: true, compat: known.compat, thinkingLevelMap: known.thinkingLevelMap };
-}
+/** Transform raw Synthetic catalog rows into pi provider model configurations. */
+export const toSyntheticModelConfigs: (
+	rows: readonly SyntheticModel[],
+	previous?: readonly SyntheticModelConfig[],
+) => SyntheticModelConfig[] = catalog.toSyntheticModelConfigs;
+
+/**
+ * Last resort for an empty Pi store when live discovery fails. These estimates
+ * let Pi register stable routes without guessing an alias's reasoning efforts.
+ */
+export const getFallbackModels: () => SyntheticModelConfig[] = catalog.getFallbackModels;
 
 export interface FetchSyntheticModelsOptions {
 	signal?: AbortSignal;
@@ -132,121 +85,9 @@ export interface FetchSyntheticModelsOptions {
 	emptyCatalogMessage?: string;
 }
 
-export interface FetchSyntheticCatalogOptions {
-	signal?: AbortSignal;
-	timeoutMs?: number;
-	formatHttpError?: (status: number, statusText: string, body: string) => string;
-}
-
 export type FetchSyntheticModelsResult =
 	| { source: "live"; models: SyntheticModelConfig[]; rows: SyntheticModel[]; authenticated: boolean }
 	| { source: "fallback"; models: SyntheticModelConfig[] };
-
-/**
- * Fetch the raw model catalog from the Synthetic API.
- * Throws on HTTP, network, timeout, or malformed-payload errors.
- */
-export async function fetchSyntheticCatalog(
-	apiKey?: string,
-	options: FetchSyntheticCatalogOptions = {},
-): Promise<SyntheticModel[]> {
-	const headers: Record<string, string> = {
-		Accept: "application/json",
-	};
-
-	// API key is optional for model listing (public endpoint)
-	if (apiKey) {
-		headers.Authorization = `Bearer ${apiKey}`;
-	}
-
-	const data = await fetchJsonWithTimeout<SyntheticModelsResponse>(
-		SYNTHETIC_MODELS_ENDPOINT,
-		{ headers, signal: options.signal },
-		{
-			timeoutMs: options.timeoutMs,
-			label: "Synthetic models",
-			formatHttpError:
-				options.formatHttpError ?? ((status, statusText) => `Failed to fetch models: ${status} ${statusText}`),
-		},
-	);
-
-	if (!Array.isArray(data?.data)) {
-		throw new Error("Invalid Synthetic models response: expected data array");
-	}
-
-	return data.data;
-}
-
-/**
- * Transform raw Synthetic catalog rows into pi provider model configurations.
- */
-export function toSyntheticModelConfigs(
-	rows: readonly SyntheticModel[],
-	previous: readonly SyntheticModelConfig[] = [],
-): SyntheticModelConfig[] {
-	const pinned = new Map<string, SyntheticModelOverrides>(
-		previous.filter((m) => m.id.startsWith("hf:")).map((m) => [m.id, m]),
-	);
-	// Validate each row before building either index. A malformed row must not
-	// poison a valid sibling or supply an alias with an unsafe effort map.
-	const supported = new Map<string, SyntheticModel>();
-	for (const row of rows) {
-		if (row?.always_on !== true || typeof row.id !== "string" || !row.id.trim() || supported.has(row.id)) continue;
-		if (
-			row.supported_features != null &&
-			(!Array.isArray(row.supported_features) || !row.supported_features.includes("tools"))
-		)
-			continue;
-		if (row.input_modalities != null && !Array.isArray(row.input_modalities)) continue;
-		if (typeof (row.name || row.hugging_face_id || row.id) !== "string") continue;
-		if (
-			[row.context_length, row.max_output_length].some(
-				(limit) => limit != null && (!Number.isSafeInteger(limit) || limit <= 0),
-			)
-		)
-			continue;
-		const price = row.pricing;
-		if (
-			[price?.prompt, price?.completion, price?.input_cache_reads, price?.input_cache_writes].some(
-				(rate) => rate != null && typeof rate !== "string",
-			)
-		)
-			continue;
-		supported.set(row.id, row);
-		if (row.id.startsWith("hf:")) pinned.set(row.id, getSyntheticModelOverrides(row.id, row, pinned));
-	}
-	const models: SyntheticModelConfig[] = [];
-	for (const [modelId, model] of supported) {
-		const displayName = model.name || model.hugging_face_id || modelId;
-
-		// Parse input modalities
-		const input: ("text" | "image")[] = ["text"];
-		if (model.input_modalities?.includes("image")) {
-			input.push("image");
-		}
-
-		// Detect reasoning capability
-		const reasoning = model.supported_features?.includes("reasoning") ?? false;
-
-		models.push({
-			id: modelId,
-			name: displayName,
-			reasoning,
-			input,
-			cost: {
-				input: parsePrice(model.pricing?.prompt),
-				output: parsePrice(model.pricing?.completion),
-				cacheRead: parsePrice(model.pricing?.input_cache_reads),
-				cacheWrite: parsePrice(model.pricing?.input_cache_writes),
-			},
-			contextWindow: model.context_length || 128000,
-			maxTokens: model.max_output_length || 32768,
-			...(pinned.get(modelId) ?? getSyntheticModelOverrides(modelId, model, pinned)),
-		});
-	}
-
-	return models;
-}
 
 /**
  * Fetch models from Synthetic API with an indicator of whether the result came
@@ -257,7 +98,7 @@ export async function fetchSyntheticModelsWithSource(
 	options: FetchSyntheticModelsOptions = {},
 ): Promise<FetchSyntheticModelsResult> {
 	try {
-		const rows = await fetchSyntheticCatalog(apiKey, { timeoutMs: options.timeoutMs, signal: options.signal });
+		const rows = await catalog.fetchSyntheticCatalog(apiKey, { timeoutMs: options.timeoutMs, signal: options.signal });
 		const models = toSyntheticModelConfigs(rows, options.previous);
 
 		if (models.length === 0) {
@@ -294,88 +135,4 @@ export async function fetchSyntheticModels(
 ): Promise<SyntheticModelConfig[]> {
 	const { models } = await fetchSyntheticModelsWithSource(apiKey, options);
 	return models;
-}
-
-/**
- * Last resort for an empty Pi store when live discovery fails. These estimates
- * let Pi register stable routes without guessing an alias's reasoning efforts.
- */
-export function getFallbackModels(): SyntheticModelConfig[] {
-	return [
-		{
-			id: "syn:large:text",
-			name: "syn:large:text",
-			reasoning: true,
-			input: ["text", "image"],
-			cost: {
-				input: 0.6,
-				output: 1.2,
-				cacheRead: 0.03,
-				cacheWrite: 0,
-			},
-			contextWindow: 524288,
-			maxTokens: 65536,
-			compat: SYNTHETIC_COMPAT,
-		},
-		{
-			id: "syn:small:text",
-			name: "syn:small:text",
-			reasoning: true,
-			input: ["text"],
-			cost: {
-				input: 0.1,
-				output: 0.5,
-				cacheRead: 0.02,
-				cacheWrite: 0,
-			},
-			contextWindow: 196608,
-			maxTokens: 65536,
-			compat: SYNTHETIC_COMPAT,
-		},
-		{
-			id: "syn:large:vision",
-			name: "syn:large:vision",
-			reasoning: true,
-			input: ["text", "image"],
-			cost: {
-				input: 2,
-				output: 10,
-				cacheRead: 0.2,
-				cacheWrite: 0,
-			},
-			contextWindow: 524288,
-			maxTokens: 65536,
-			compat: SYNTHETIC_COMPAT,
-		},
-		{
-			id: "syn:small:vision",
-			name: "syn:small:vision",
-			reasoning: true,
-			input: ["text", "image"],
-			cost: {
-				input: 0.08,
-				output: 0.4,
-				cacheRead: 0.02,
-				cacheWrite: 0,
-			},
-			contextWindow: 1024000,
-			maxTokens: 65536,
-			compat: SYNTHETIC_COMPAT,
-		},
-		{
-			id: INFINITE_SMALL_VISION_MODEL_ID,
-			name: "infinite:small:vision",
-			reasoning: true,
-			input: ["text", "image"],
-			cost: {
-				input: 0,
-				output: 0,
-				cacheRead: 0,
-				cacheWrite: 0,
-			},
-			contextWindow: 524288,
-			maxTokens: 65536,
-			compat: SYNTHETIC_COMPAT,
-		},
-	];
 }

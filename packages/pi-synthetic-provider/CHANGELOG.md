@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Moved the host-neutral catalog code (endpoints, fetching, row validation, price and model mapping) into `extensions/shared/catalog.ts`. Existing exports, their types, import paths and behavior are unchanged.
+
 ## [1.3.0] - 2026-12-16
 
 ### Changed
