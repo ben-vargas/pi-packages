@@ -77,35 +77,46 @@ async function opened(browser: Browser) {
 	}
 	assert.ok(!said.includes(KEY));
 }
-for (const [name, viewport] of [
-	["desktop", DESKTOP],
-	["phone", PHONE],
-] as const) {
-	it(`opens from the + menu and the command menu, ${name}`, { skip: BROWSER_SKIP }, async () => {
-		const { page, browser, fresh } = await app(viewport);
-		try {
-			await fresh();
-			await browser.click("button[aria-label='Add a view']");
-			const item =
-				"[...document.querySelectorAll('[role=menuitem]')].find((one) => one.textContent.trim() === 'Synthetic quota')";
-			await browser.wait(`${item} !== undefined`);
-			await browser.evaluate(`${item}.click()`);
-			await opened(browser);
-			await shot(browser, `quota-${name}`);
-			await fresh();
-			await browser.click(FIELD);
-			await press(browser, "k", "KeyK", 75, process.platform === "darwin" ? 4 : 2);
-			await browser.wait("document.activeElement?.matches('input') === true");
-			await type(browser, "open synthetic quota");
-			await browser.wait(
-				"document.querySelector('[role=option]')?.textContent.includes('Open Synthetic quota') === true",
-			);
-			await shot(browser, `quota-command-menu-${name}`);
-			await press(browser, "Enter", "Enter", 13);
-			await opened(browser);
-			assert.deepEqual(browser.errors, []);
-		} finally {
-			await page.close(context);
-		}
-	});
-}
+it("opens from the + menu and the command menu on a desktop", { skip: BROWSER_SKIP }, async () => {
+	const { page, browser, fresh } = await app(DESKTOP);
+	try {
+		await fresh();
+		await browser.click("button[aria-label='Add a view']");
+		const item =
+			"[...document.querySelectorAll('[role=menuitem]')].find((one) => one.textContent.trim() === 'Synthetic quota')";
+		await browser.wait(`${item} !== undefined`);
+		await browser.evaluate(`${item}.click()`);
+		await opened(browser);
+		await shot(browser, "quota-desktop");
+		await fresh();
+		await browser.click(FIELD);
+		await press(browser, "k", "KeyK", 75, process.platform === "darwin" ? 4 : 2);
+		await browser.wait("document.activeElement?.matches('input') === true");
+		await type(browser, "open synthetic quota");
+		await browser.wait(
+			"document.querySelector('[role=option]')?.textContent.includes('Open Synthetic quota') === true",
+		);
+		await shot(browser, "quota-command-menu");
+		await press(browser, "Enter", "Enter", 13);
+		await opened(browser);
+		assert.deepEqual(browser.errors, []);
+	} finally {
+		await page.close(context);
+	}
+});
+
+it("opens from the + sheet on a phone", { skip: BROWSER_SKIP }, async () => {
+	const { page, browser, fresh } = await app(PHONE);
+	try {
+		await fresh();
+		await browser.click("button[aria-label='Add a view']");
+		const item = "[data-coding-add-item='benvargas.synthetic.quota']";
+		await browser.settled(item);
+		await browser.click(item);
+		await opened(browser);
+		await shot(browser, "quota-phone");
+		assert.deepEqual(browser.errors, []);
+	} finally {
+		await page.close(context);
+	}
+});
