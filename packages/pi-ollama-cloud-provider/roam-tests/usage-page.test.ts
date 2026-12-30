@@ -157,10 +157,10 @@ it("keeps names and numbers readable in the narrowest pane", { skip: BROWSER_SKI
 			`document.querySelector("${PANE} tbody th").getBoundingClientRect().width`,
 		);
 		assert.ok(wide >= 100, `a model's name has ${wide} px`);
-		// Nothing but the table's own frame scrolls sideways.
+		// Nothing has to be scrolled sideways, the table included.
 		assert.equal(
 			await browser.evaluate(
-				`(() => { const p = document.querySelector("${PANE}"); return p.scrollWidth <= p.clientWidth; })()`,
+				`[document.querySelector("${PANE}"), document.querySelector("${PANE} table").parentElement].every((one) => one.scrollWidth <= one.clientWidth)`,
 			),
 			true,
 		);

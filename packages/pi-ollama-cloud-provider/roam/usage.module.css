@@ -56,7 +56,7 @@
 	container-type: inline-size;
 }
 
-/* The narrowest panes scroll it sideways: its numbers never break, and a model's name keeps some room. */
+/* Whatever still doesn't fit scrolls sideways: a number never breaks. */
 .table {
 	overflow-x: auto;
 }
@@ -110,4 +110,33 @@
 .quiet {
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
+}
+
+/* In the narrowest panes a model's numbers stand below its name, sharing the width. */
+@container (max-width: 13rem) {
+	.used :is(table, thead, tbody, tfoot) {
+		display: block;
+	}
+
+	.used tr {
+		display: flex;
+		flex-wrap: wrap;
+	}
+
+	.used :is(td, thead th) {
+		flex: 1 1 0;
+	}
+
+	.used :is(tbody, tfoot) th:first-child {
+		flex: 1 0 100%;
+		padding-block-end: 0;
+	}
+
+	.used thead th:first-child {
+		display: none;
+	}
+
+	.used tfoot td {
+		border-block-start: none;
+	}
 }
