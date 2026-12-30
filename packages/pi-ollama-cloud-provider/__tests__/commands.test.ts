@@ -77,7 +77,7 @@ it("adds the provider and its commands, and asks nothing when it loads", () => {
 	expect(pi.registerCommand.mock.calls.map(([name]) => name)).toEqual([
 		"ollama-cloud-models",
 		"ollama-cloud-usage",
-		"ollama-cloud-web",
+		"ollama-cloud-web-search",
 	]);
 	expect(pi.on).not.toHaveBeenCalled();
 	expect(asked).toEqual([]);

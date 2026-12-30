@@ -132,7 +132,7 @@ describe("a page", () => {
 	});
 });
 
-describe("/ollama-cloud-web", () => {
+describe("/ollama-cloud-web-search", () => {
 	let folder: string;
 	let file: string;
 	beforeEach(() => {

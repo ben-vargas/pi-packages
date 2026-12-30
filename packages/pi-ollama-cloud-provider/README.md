@@ -22,7 +22,7 @@ You install it separately in each app, and they share no settings or keys. Both 
 | Refreshes models | In the background, at most every four hours, or with `/ollama-cloud-models refresh` | Every four hours while in use, or when you choose **Refresh models** |
 | Usage | `/ollama-cloud-usage` | Beside the chat, from ⌘K or the **+** menu |
 | Model details | `/ollama-cloud-models` | The same view, under **Models** |
-| Web search | `/ollama-cloud-web on` | A switch in the provider's Settings |
+| Web search | `/ollama-cloud-web-search on` | A switch in the provider's Settings |
 
 ## Pi CLI
 
@@ -59,7 +59,7 @@ pi --model ollama-cloud/glm-5.4
 | `/ollama-cloud-models` | Shows every model with its details. Press Enter to switch to one. |
 | `/ollama-cloud-models refresh` | Reads the list from Ollama again first. |
 | `/ollama-cloud-usage` | Shows what's left of your plan and what you used in the last 7 days. |
-| `/ollama-cloud-web on` | Lets every model search the web and read pages. Pi remembers this until you use `off`. |
+| `/ollama-cloud-web-search on` | Lets every model search the web and read pages. Pi remembers this until you use `off`. |
 
 ### Update or remove
 
@@ -117,7 +117,7 @@ Open it in either of these ways:
 - Press ⌘K (Ctrl+K on Windows and Linux) and choose **Open Ollama Cloud usage** or **Open Ollama Cloud models**.
 - Choose **+** (Add a view) next to the Chat tab, then **Ollama Cloud**.
 
-To let agents search the web, open the provider in Settings and switch on **Web search for agents**. See [Web search](#web-search).
+To let agents search the web, open the provider in Settings and switch on **Ollama Cloud web search**. See [Web search](#web-search).
 
 Your key is encrypted in Pi's vault. It isn't shown to people or agents, and it's deleted with the provider.
 

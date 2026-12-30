@@ -81,7 +81,7 @@ it("signs in with a typed key, then shows the login's models, refreshes them and
 	const isOn = () =>
 		(web()?.closest("[role=switch]") ?? web()?.querySelector("[role=switch]"))?.getAttribute("aria-checked");
 	assert.equal(isOn(), "false");
-	await page.user.click(await page.screen.findByText("Web search for agents"));
+	await page.user.click(await page.screen.findByText("Ollama Cloud web search"));
 	await waitFor(() => assert.equal(isOn(), "true"));
 	// A sign-in finished elsewhere is not this login's; one started here is.
 	await signsInElsewhere(page.person, "ollama_other_1");
@@ -100,7 +100,7 @@ it("signs in with a typed key, then shows the login's models, refreshes them and
 	await waitFor(() => assert.ok(page.screen.queryByText("Refresh models") === null));
 	assert.ok(page.screen.queryByText("Sign in again") === null);
 	assert.equal(isOn(), "true", "a reader sees the switch, and can't turn it");
-	await page.user.click(await page.screen.findByText("Web search for agents"));
+	await page.user.click(await page.screen.findByText("Ollama Cloud web search"));
 	await page.loaded();
 	assert.equal(isOn(), "true");
 	await page.screen.findByText("Signed in · API key");

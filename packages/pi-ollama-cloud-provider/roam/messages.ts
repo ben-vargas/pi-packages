@@ -82,7 +82,7 @@ export const messages = ollamaCloudPlugin.messages({
 		offPeakNow: "Off-peak prices apply now.",
 		modelsReadersOnly: "You can't see this Ollama Cloud login.",
 		// The web tools: their switch, ticks and lines in a transcript.
-		webTools: "Web search for agents",
+		webTools: "Ollama Cloud web search",
 		webToolsLine:
 			"Agents using any model can search the web and read pages through Ollama. It uses a little of this account's plan.",
 		tickWeb: "Search the web with this account, while that is switched on",
@@ -177,7 +177,7 @@ export const messages = ollamaCloudPlugin.messages({
 		priceUnit: "Preise in US-Dollar pro Million Tokens, Eingabe / Ausgabe.",
 		offPeakNow: "Gerade gelten die Nebenzeitpreise.",
 		modelsReadersOnly: "Du kannst diese Ollama-Cloud-Anmeldung nicht sehen.",
-		webTools: "Websuche für Agenten",
+		webTools: "Ollama-Cloud-Websuche",
 		webToolsLine:
 			"Agenten mit jedem Modell können über Ollama im Web suchen und Seiten lesen. Das verbraucht etwas vom Tarif dieses Kontos.",
 		tickWeb: "Mit diesem Konto im Web suchen, solange das eingeschaltet ist",

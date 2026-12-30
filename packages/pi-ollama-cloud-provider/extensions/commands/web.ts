@@ -1,5 +1,5 @@
 /**
- * Ollama's web search and page reading as tools for any model, off until `/ollama-cloud-web on`. While they are off, no
+ * Ollama's web search and page reading as tools for any model, off until `/ollama-cloud-web-search on`. While they are off, no
  * tool is registered, so they take nothing of a conversation. The choice is kept in
  * `<agent dir>/extensions/pi-ollama-cloud-provider.json`, for every later session.
  */
@@ -24,7 +24,7 @@ import {
 /** Names of our own: Ollama's own extension has `ollama_cloud_web_search` and `ollama_cloud_web_fetch`. */
 const SEARCH = "ollama_web_search";
 const READ = "ollama_web_read";
-const COMMAND = "ollama-cloud-web";
+const COMMAND = "ollama-cloud-web-search";
 
 const configFile = () => join(getAgentDir(), "extensions", "pi-ollama-cloud-provider.json");
 
