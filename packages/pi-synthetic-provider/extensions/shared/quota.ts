@@ -56,6 +56,17 @@ export function hasVisibleQuotaBucket(bucket: QuotaBucket | null | undefined): b
 }
 
 /**
+ * The weekly limit in effect: the current plans' credits before the older limit they replaced, and one that says how
+ * much is left before one that doesn't. The answer is not checked against its type, so neither is taken on trust.
+ */
+export function getWeeklyLimit(quota: SyntheticQuotaResponse): PlanWeeklyLimit | undefined {
+	const limits = [quota.planWeeklyLimit, quota.weeklyTokenLimit].filter(
+		(limit) => typeof limit === "object" && limit !== null,
+	);
+	return limits.find(({ percentRemaining }) => Number.isFinite(percentRemaining)) ?? limits[0];
+}
+
+/**
  * The legacy subscription bucket is not the primary limiter once a newer quota system is present (it stays at 0
  * requests there), so hide it for those users.
  */

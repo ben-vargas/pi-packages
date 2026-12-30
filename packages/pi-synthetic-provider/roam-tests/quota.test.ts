@@ -125,6 +125,7 @@ it("keeps the last quota through a failed read, and says a refused key", async (
 		for (const [answered, problem] of [
 			[503, "unreachable"],
 			["no quota", "unreachable"],
+			[{ message: "oops" }, "unreachable"],
 			[401, "refused"],
 		] as const) {
 			answer = answered;
@@ -165,6 +166,31 @@ it("drops the old key's quota at a sign-in again, also one still on its way", as
 		await refreshed;
 		await ref.refresh({}, ctx);
 		assert.equal(weekly(ref.now.value), 90);
+	});
+	assert.deepEqual(pi.server.errors, []);
+});
+
+it("reads with a new key at once, not after the old key's read", async () => {
+	synthetic.answer("syn_stalled", () => [row("hf:a/one")]);
+	synthetic.answer("syn_prompt", () => [row("hf:a/one")]);
+	const asked = Promise.withResolvers<void>();
+	synthetic.quota("syn_stalled", () => {
+		asked.resolve();
+		return new Promise(() => {});
+	});
+	synthetic.quota("syn_prompt", () => quotaAnswer(90));
+	const mia = await pi.person("Mia");
+	const provider = await made(pi, mia, "syn_stalled");
+	await looking(mia, provider, async (ref, ctx) => {
+		await asked.promise;
+		const attempt = await signedIn(pi, mia, { type: "api_key", key: "syn_prompt" });
+		const started = performance.now();
+		await pi.holding(mia, provider, async (login, at) => {
+			await withTicks(login, "manage")!.signInAgain({ attempt }, at);
+		});
+		await until(ref.now, (now) => weekly(now) === 90, within("the new quota", ctx));
+		// The stalled read alone would have taken its ten seconds.
+		assert.ok(performance.now() - started < 8_000);
 	});
 	assert.deepEqual(pi.server.errors, []);
 });

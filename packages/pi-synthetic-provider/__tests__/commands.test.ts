@@ -864,6 +864,45 @@ describe("/synthetic-quota command", () => {
 		expect(ctx.ui.custom).not.toHaveBeenCalled();
 	});
 
+	it("shows one weekly limit: the current plan's, or the older one where that is malformed", async () => {
+		const weeklyTokenLimit = { nextRegenAt: new Date(Date.now() + 3600_000).toISOString(), percentRemaining: 33 };
+		for (const [planWeeklyLimit, shown, hidden] of [
+			[{ ...weeklyTokenLimit, percentRemaining: 98 }, "Weekly Credits", "Weekly Token Limit"],
+			["98% test-key", "Weekly Token Limit", "Weekly Credits"],
+		] as const) {
+			createdTexts = [];
+			const mockPi = createMockPi();
+			registerSyntheticQuotaCommand(mockPi as unknown as ExtensionAPI);
+			vi.mocked(fetch).mockResolvedValue({
+				ok: true,
+				json: vi.fn().mockResolvedValue({ planWeeklyLimit, weeklyTokenLimit }),
+			} as unknown as Response);
+			const { customFn } = createCapturingCustomMock();
+			await getHandler(mockPi, "synthetic-quota")("", createMockCtx({}, customFn));
+			const sections = createdTexts.filter((text) => text.includes("🗓")).join("\n");
+			expect(sections).toContain(shown);
+			expect(sections).not.toContain(hidden);
+		}
+	});
+
+	it("keeps the API key out of an error that quotes it", async () => {
+		const mockPi = createMockPi();
+		registerSyntheticQuotaCommand(mockPi as unknown as ExtensionAPI);
+		vi.mocked(fetch).mockResolvedValue({
+			ok: false,
+			status: 403,
+			statusText: "Forbidden",
+			text: async () => "no access for syn_quoted_key",
+		} as unknown as Response);
+		const ctx = createMockCtx();
+		ctx.modelRegistry.getApiKeyForProvider.mockResolvedValue("syn_quoted_key");
+		await getHandler(mockPi, "synthetic-quota")("", ctx);
+		expect(ctx.ui.notify).toHaveBeenLastCalledWith(
+			"Failed to fetch quota: Quota API error: 403 Forbidden - no access for [API key]",
+			"error",
+		);
+	});
+
 	it("shows error notification when quota fetch fails", async () => {
 		const mockPi = createMockPi();
 		registerSyntheticQuotaCommand(mockPi as unknown as ExtensionAPI);

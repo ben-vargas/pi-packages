@@ -13,10 +13,11 @@ import {
 	getQuotaSystemLabel,
 	getToolCallBucket,
 	getUsageColor,
+	getWeeklyLimit,
 	hasVisibleQuotaBucket,
 	shouldDisplaySubscriptionQuota,
 } from "../quota.js";
-import type { PlanWeeklyLimit, QuotaBucket, RollingFiveHourLimit, WeeklyTokenLimit } from "../types.js";
+import type { PlanWeeklyLimit, QuotaBucket, RollingFiveHourLimit } from "../types.js";
 
 export function registerSyntheticQuotaCommand(pi: ExtensionAPI): void {
 	pi.registerCommand("synthetic-quota", {
@@ -54,11 +55,11 @@ export function registerSyntheticQuotaCommand(pi: ExtensionAPI): void {
 						const quotaSystemLabel = getQuotaSystemLabel(quota);
 						const showSubscription = shouldDisplaySubscriptionQuota(quota);
 						const toolCallBucket = getToolCallBucket(quota);
+						const weeklyLimit = getWeeklyLimit(quota);
 						const visibleSections = [
 							showSubscription,
-							Boolean(quota.planWeeklyLimit),
 							Boolean(quota.rollingFiveHourLimit),
-							Boolean(quota.weeklyTokenLimit),
+							Boolean(weeklyLimit),
 							hasVisibleQuotaBucket(quota.search?.hourly),
 							Boolean(toolCallBucket),
 						].filter(Boolean).length;
@@ -109,14 +110,10 @@ export function registerSyntheticQuotaCommand(pi: ExtensionAPI): void {
 							];
 						};
 
-						const renderWeeklyLimit = (
-							label: string,
-							weekly: PlanWeeklyLimit | WeeklyTokenLimit | undefined,
-							icon: string,
-						): string[] => {
+						const renderWeeklyLimit = (label: string, weekly: PlanWeeklyLimit | undefined, icon: string): string[] => {
 							if (!weekly) return [];
 
-							const regenPercent = "nextRegenPercent" in weekly ? weekly.nextRegenPercent : undefined;
+							const regenPercent = weekly.nextRegenPercent;
 							const regenText =
 								regenPercent !== undefined && Number.isFinite(regenPercent) ? ` (+${regenPercent}%)` : "";
 							const hasRemaining = Number.isFinite(weekly.percentRemaining);
@@ -194,14 +191,12 @@ export function registerSyntheticQuotaCommand(pi: ExtensionAPI): void {
 						if (showSubscription) {
 							sections.push(renderBucket("Subscription", quota.subscription, "⚡"));
 						}
-						if (quota.planWeeklyLimit) {
-							sections.push(renderWeeklyLimit("Weekly Credits", quota.planWeeklyLimit, "🗓"));
-						}
 						if (quota.rollingFiveHourLimit) {
 							sections.push(renderRollingLimit("Rolling 5h Limit", quota.rollingFiveHourLimit, "⏱"));
 						}
-						if (quota.weeklyTokenLimit) {
-							sections.push(renderWeeklyLimit("Weekly Token Limit", quota.weeklyTokenLimit, "🗓"));
+						if (weeklyLimit) {
+							const weeklyLabel = weeklyLimit === quota.weeklyTokenLimit ? "Weekly Token Limit" : "Weekly Credits";
+							sections.push(renderWeeklyLimit(weeklyLabel, weeklyLimit, "🗓"));
 						}
 						if (hasVisibleQuotaBucket(quota.search?.hourly)) {
 							sections.push(renderBucket("Search (hourly)", quota.search.hourly, "🔍"));
@@ -317,7 +312,8 @@ export function registerSyntheticQuotaCommand(pi: ExtensionAPI): void {
 					},
 				);
 			} catch (error) {
-				const errorMessage = error instanceof Error ? error.message : String(error);
+				// What Synthetic answered may quote the key it was asked with.
+				const errorMessage = (error instanceof Error ? error.message : String(error)).replaceAll(apiKey, "[API key]");
 				ctx.ui.notify(`Failed to fetch quota: ${errorMessage}`, "error");
 			}
 		},

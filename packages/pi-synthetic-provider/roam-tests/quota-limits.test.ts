@@ -49,6 +49,34 @@ it("leaves out limits without numbers, and takes nothing else for a quota", () =
 		}),
 		[{ kind: "share", of: "weekly", left: 100, at: NO_TIME, back: 0 }],
 	);
-	assert.deepEqual(quotaLimits({}), []);
+	for (const requests of [-40, -1e308, 1e300, null]) {
+		const answer = {
+			search: { hourly: { limit: 100, requests, renewsAt: AT } },
+			planWeeklyLimit: { percentRemaining: 5 },
+		};
+		assert.deepEqual(
+			quotaLimits(answer)?.map(({ of }) => of),
+			["weekly"],
+		);
+	}
 	for (const answer of [null, "syn_key", 3, []]) assert.equal(quotaLimits(answer), undefined);
+});
+
+it("takes the older weekly limit where the current one is malformed, and never both", () => {
+	const weeklyTokenLimit = { nextRegenAt: AT, percentRemaining: 33 };
+	const older = { kind: "share", of: "weekly", left: 33, at, back: 0 };
+	for (const planWeeklyLimit of ["98%", {}, { percentRemaining: null }]) {
+		assert.deepEqual(quotaLimits({ planWeeklyLimit, weeklyTokenLimit }), [older]);
+	}
+	const planWeeklyLimit = { nextRegenAt: AT, percentRemaining: 98, nextRegenPercent: 2 };
+	assert.deepEqual(quotaLimits({ planWeeklyLimit, weeklyTokenLimit }), [{ ...older, left: 98, back: 2 }]);
+});
+
+it("tells an account without limits from an answer that isn't a quota", () => {
+	const off = { limit: 0, requests: 0, renewsAt: AT };
+	assert.deepEqual(quotaLimits({ subscription: off, search: { hourly: off }, freeToolCalls: null }), []);
+	assert.deepEqual(quotaLimits({}), []);
+	for (const answer of [{ message: "oops" }, { planWeeklyLimit: "98%" }, { rollingFiveHourLimit: { max: 600 } }]) {
+		assert.equal(quotaLimits(answer), undefined);
+	}
 });

@@ -54,9 +54,9 @@ export function serveSyntheticQuota(host: FacetHost<PiRoamPrincipal>): void {
 		const now = self.writable<QuotaNow>(NOT_READ);
 		const schedule = new CheckSchedule();
 		const life = Promise.withResolvers<Ctx<PiRoamPrincipal>>();
-		let reading: { readonly key: string; readonly done: Promise<void> } | undefined;
-		const read = async (key: string, ctx: Ctx<PiRoamPrincipal>): Promise<void> => {
-			const answer = await readQuota(account, ctx);
+		let reading: { readonly key: string; readonly done: Promise<void>; readonly stop: AbortController } | undefined;
+		const read = async (key: string, stop: AbortSignal, ctx: Ctx<PiRoamPrincipal>): Promise<void> => {
+			const answer = await readQuota(account, stop, ctx);
 			// Another key's by now, or the feed's end: the read for that key says how it is.
 			if (account.keyToken.value !== key || ctx.abortSignal?.aborted === true) return;
 			now.set(
@@ -71,14 +71,17 @@ export function serveSyntheticQuota(host: FacetHost<PiRoamPrincipal>): void {
 			const ctx = await life.promise;
 			const key = account.keyToken.value;
 			if (reading?.key !== key) {
-				const done = read(key, ctx).finally(() => {
+				const stop = new AbortController();
+				const done = read(key, stop.signal, ctx).finally(() => {
 					if (reading?.done === done) reading = undefined;
 				});
-				reading = { key, done };
+				reading = { key, done, stop };
 			}
 			await reading.done;
 		};
 		self.on(account.keyToken, async () => {
+			// The new key's read waits for no old one.
+			if (reading !== undefined && reading.key !== account.keyToken.value) reading.stop.abort();
 			now.set(NOT_READ);
 			schedule.dueIn(0);
 		});
@@ -118,8 +121,8 @@ type Account = {
 	): Promise<{ readonly auth: { readonly apiKey?: string | undefined } }>;
 };
 
-/** One read of the quota with `account`'s key; it never throws. */
-async function readQuota(account: Account, ctx: Ctx<PiRoamPrincipal>): Promise<Answer> {
+/** One read of the quota with `account`'s key, until `stop` or `ctx` ends it; it never throws. */
+async function readQuota(account: Account, stop: AbortSignal, ctx: Ctx<PiRoamPrincipal>): Promise<Answer> {
 	let status: number | undefined;
 	try {
 		const { auth } = await account.authorize({}, ctx);
@@ -127,7 +130,7 @@ async function readQuota(account: Account, ctx: Ctx<PiRoamPrincipal>): Promise<A
 			SYNTHETIC_QUOTAS_ENDPOINT,
 			{
 				headers: { Authorization: `Bearer ${auth.apiKey ?? ""}`, Accept: "application/json" },
-				...(ctx.abortSignal === undefined ? {} : { signal: ctx.abortSignal }),
+				signal: ctx.abortSignal === undefined ? stop : AbortSignal.any([stop, ctx.abortSignal]),
 			},
 			{
 				timeoutMs: FETCH_MS,

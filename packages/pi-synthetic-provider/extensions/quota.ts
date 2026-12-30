@@ -7,7 +7,12 @@ import { fetchJsonWithTimeout } from "./http.js";
 import { hasVisibleQuotaBucket } from "./shared/quota.js";
 import type { SyntheticQuotaResponse } from "./types.js";
 
-export { getToolCallBucket, hasVisibleQuotaBucket, shouldDisplaySubscriptionQuota } from "./shared/quota.js";
+export {
+	getToolCallBucket,
+	getWeeklyLimit,
+	hasVisibleQuotaBucket,
+	shouldDisplaySubscriptionQuota,
+} from "./shared/quota.js";
 
 export interface FetchSyntheticQuotaOptions {
 	timeoutMs?: number;

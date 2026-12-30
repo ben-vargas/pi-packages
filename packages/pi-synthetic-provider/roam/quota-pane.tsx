@@ -183,11 +183,11 @@ function Problem({
 	}
 }
 
-/** The time until `at` in words, current to half a minute; `undefined` for `NO_TIME`. */
+/** The time until `at` in words, current to half a minute; `undefined` once it passed, and for `NO_TIME`. */
 function useTimeUntil(at: EpochMs): string | undefined {
 	const { t } = useMessages(messages);
 	const now = useSyncExternalStore(clock.subscribe, clock.read);
-	if (at === NO_TIME) return undefined;
+	if (at === NO_TIME || at <= now) return undefined;
 	const minutes = Math.floor((at - now) / 60_000);
 	if (minutes < 1) return t("underAMinute");
 	if (minutes < 60) return t("minutes", minutes);
