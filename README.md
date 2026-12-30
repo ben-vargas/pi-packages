@@ -40,8 +40,6 @@ These packages also work in Pi Roam, where they install as plugins:
 
 **They all start switched off.** After installing, switch on the ones you want on the Plugins page.
 
-**Are Synthetic's models gone after an update?** Synthetic used to start switched on. Version 1.6.0 turned it off for everyone who had left it at its default. Switch it on again on the Plugins page: your login is kept.
-
 ### Install all of them
 
 In the Pi Roam Mac app, choose **Add plugin** on the Plugins page and enter:
