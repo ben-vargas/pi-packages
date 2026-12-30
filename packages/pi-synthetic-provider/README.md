@@ -66,25 +66,7 @@ pi update npm:@benvargas/pi-synthetic-provider
 pi remove npm:@benvargas/pi-synthetic-provider
 ```
 
-### How models are found
-
-Use `/synthetic-models` for the [live catalog](https://dev.synthetic.new/docs/api/models), including prices, token limits and supported reasoning levels. Pi registers always-on chat models that support tools.
-
-Pi tries these sources in order before choosing a saved default, resuming a session or applying CLI model filters.
-
-1. **Live catalog.** The startup request is public and has a three-second deadline. Pi keeps saved pinned IDs missing from the public listing until an authenticated refresh can confirm which models your account can access. The provider refreshes at session start using your API key when available. If the provider hasn’t yet fetched a catalog with your current key, it tries again on Pi’s next network refresh, including after login.
-2. **Pi’s saved catalog.** If discovery fails, times out or returns no supported models, Pi can restore the last successful catalog from its native model store (normally `~/.pi/agent/models-store.json`). The provider saves model metadata only. Failed or empty responses never replace the saved catalog.
-3. **Built-in aliases.** If neither source is available, Pi can still select `syn:large:text`, `syn:small:text`, `syn:large:vision`, `syn:small:vision` and `infinite:small:vision`. Their built-in prices and token limits are estimates.
-
-After upgrading, start Pi online once per profile to populate its store. With `pi --offline` or `PI_OFFLINE=1`, automatic discovery skips both network requests. A pinned `hf:*` model missing from the store may fail to resolve or cause Pi to select another model. Check the selected model before sending a prompt. Inference still requires connectivity.
-
-Without a Synthetic API key, Pi’s model picker may warn that it could not refresh Synthetic. Public startup discovery and saved models still work. Configure a key to enable authenticated refreshes and inference.
-
-### Reasoning levels
-
-Live `reasoning_parameters.efforts` determine the available thinking levels. When Synthetic omits efforts for a pinned model, the provider can reuse the saved levels for that exact ID. Explicitly disabled reasoning and empty or unrecognized effort lists suppress `reasoning_effort`.
-
-Synthetic can change the target of a `syn:*` or `infinite:*` alias. The provider uses a live alias’s advertised efforts or resolves them through its current target. Without a live target it omits `reasoning_effort`, even if Pi shows generic thinking levels.
+See [Pi CLI details](#pi-cli-details) for how models are found when Synthetic can't be reached, and how reasoning levels work.
 
 ## Pi Roam
 
@@ -133,6 +115,28 @@ Pi Roam shows updates for a Git source on the Plugins page. If you installed wit
 To remove it, delete the Synthetic provider in Settings, then remove its source on the Plugins page.
 
 More detail is in the [plugin's own README](https://github.com/ben-vargas/pi-packages/tree/main/packages/pi-synthetic-provider/roam#readme).
+
+## Pi CLI details
+
+### How models are found
+
+Use `/synthetic-models` for the [live catalog](https://dev.synthetic.new/docs/api/models), including prices, token limits and supported reasoning levels. Pi registers always-on chat models that support tools.
+
+Pi tries these sources in order before choosing a saved default, resuming a session or applying CLI model filters.
+
+1. **Live catalog.** The startup request is public and has a three-second deadline. Pi keeps saved pinned IDs missing from the public listing until an authenticated refresh can confirm which models your account can access. The provider refreshes at session start using your API key when available. If the provider hasn’t yet fetched a catalog with your current key, it tries again on Pi’s next network refresh, including after login.
+2. **Pi’s saved catalog.** If discovery fails, times out or returns no supported models, Pi can restore the last successful catalog from its native model store (normally `~/.pi/agent/models-store.json`). The provider saves model metadata only. Failed or empty responses never replace the saved catalog.
+3. **Built-in aliases.** If neither source is available, Pi can still select `syn:large:text`, `syn:small:text`, `syn:large:vision`, `syn:small:vision` and `infinite:small:vision`. Their built-in prices and token limits are estimates.
+
+After upgrading, start Pi online once per profile to populate its store. With `pi --offline` or `PI_OFFLINE=1`, automatic discovery skips both network requests. A pinned `hf:*` model missing from the store may fail to resolve or cause Pi to select another model. Check the selected model before sending a prompt. Inference still requires connectivity.
+
+Without a Synthetic API key, Pi’s model picker may warn that it could not refresh Synthetic. Public startup discovery and saved models still work. Configure a key to enable authenticated refreshes and inference.
+
+### Reasoning levels
+
+Live `reasoning_parameters.efforts` determine the available thinking levels. When Synthetic omits efforts for a pinned model, the provider can reuse the saved levels for that exact ID. Explicitly disabled reasoning and empty or unrecognized effort lists suppress `reasoning_effort`.
+
+Synthetic can change the target of a `syn:*` or `infinite:*` alias. The provider uses a live alias’s advertised efforts or resolves them through its current target. Without a live target it omits `reasoning_effort`, even if Pi shows generic thinking levels.
 
 ## License
 
