@@ -87,7 +87,7 @@ describe("/ollama-cloud-models", () => {
 		expect(text).toMatch(/glm-5\.2 .*retires Jan 7/);
 		expect(text.indexOf("glm-5.2 ")).toBeGreaterThan(text.indexOf("nemotron-3.5-super"));
 		expect(text).toContain("ollama-cloud/beam");
-		expect(text).toContain("$0.125 in · $0.015 cached · $0.4 out");
+		expect(text).toContain("$0.125 in · $0.015 cached · $0.40 out");
 		pi.press("\x1b[B");
 		expect(pi.text()).toContain("ollama-cloud/deepseek-v4.1-flash");
 		pi.press("\r");

@@ -151,7 +151,9 @@ function detailsOf(
 		["Reasoning", levels.length === 0 ? "no" : sent ? levels.join(", ") : "always, as the model decides"],
 		[
 			"Price",
-			price === undefined ? "not known yet" : `$${price.input} in · $${price.cacheRead} cached · $${price.output} out`,
+			price === undefined
+				? "not known yet"
+				: `${dollars(price.input)} in · ${dollars(price.cacheRead)} cached · ${dollars(price.output)} out`,
 		],
 		...(notice === undefined ? [] : [["Notice", noticeOf(notice)] as [string, string]]),
 	];
@@ -166,4 +168,10 @@ function noticeOf(notice: string): string {
 export function tokens(count: number): string {
 	if (count >= 1_000_000) return `${Number((count / 1_000_000).toFixed(1))}M`;
 	return count >= 1000 ? `${Math.floor(count / 1000)}K` : String(count);
+}
+
+/** A price with cents, and any smaller part it has: `$0.50`, `$0.125`. */
+function dollars(price: number): string {
+	const decimals = String(price).split(".")[1]?.length ?? 0;
+	return `$${price.toFixed(Math.max(2, decimals))}`;
 }
