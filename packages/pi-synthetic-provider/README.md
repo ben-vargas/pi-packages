@@ -72,7 +72,7 @@ See [Pi CLI details](#pi-cli-details) for how models are found when Synthetic ca
 
 ### Install
 
-Since 1.6.0, Synthetic starts switched off in Pi Roam, however you install it.
+Synthetic starts switched off in Pi Roam, however you install it.
 
 **In the Mac app**, open the Plugins page, choose **Add plugin** and enter:
 
@@ -96,8 +96,6 @@ Then choose **Add plugin**, enter `~/pi-plugins/node_modules/@benvargas/pi-synth
 pi-roam plugin install npm:@benvargas/pi-synthetic-provider
 pi-roam plugin on benvargas.synthetic
 ```
-
-**Are Synthetic's models gone after an update?** Version 1.6.0 turned the plugin off for everyone who had left it at its default. Switch it on again on the Plugins page: your login is kept.
 
 ### Add your API key
 
