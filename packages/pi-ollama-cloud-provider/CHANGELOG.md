@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - A model that is newer than your version of this package gets its price from [Ollama's pricing page](https://ollama.com/pricing). Before, it had none until the next release.
 - `/ollama-cloud-models` shows a model's off-peak price, where it has one.
+- The Pi Roam plugin shows the models' details beside a chat too. See [its changelog](./roam/CHANGELOG.md).
 
 ### Fixed
 - DeepSeek models are counted at Ollama's off-peak price while that applies: outside 12:00–18:00 UTC on weekdays, and all weekend. Pi showed twice the cost then.

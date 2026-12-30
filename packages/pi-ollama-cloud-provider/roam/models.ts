@@ -5,8 +5,17 @@
 import type { JsonValue, Model } from "@earendil-works/pi-roam/v1";
 import type { ModelInfo } from "@earendil-works/pi-roam/v1/providers";
 import { modelDefinition, modelInfo } from "@earendil-works/pi-roam/v1/server/providers";
-import { type LiveModel, modelOf, OLLAMA_CLOUD_BASE_URL, retirementNotice } from "../extensions/shared/catalog.ts";
+import {
+	type LiveModel,
+	modelOf,
+	OLLAMA_CLOUD_BASE_URL,
+	priceOf,
+	reasoningOf,
+	retirementNotice,
+} from "../extensions/shared/catalog.ts";
+import type { OllamaCloudRates } from "../extensions/shared/prices.ts";
 import { OLLAMA_CLOUD_TYPE } from "./contract.ts";
+import type { ModelDetails } from "./model-details.ts";
 
 /** The API Ollama Cloud speaks, as pi-ai names it. */
 const API = "openai-completions";
@@ -37,5 +46,26 @@ export function offeredModels(live: readonly LiveModel[]): OfferedModels {
 	return {
 		infos: models.map(modelInfo),
 		definitions: new Map(models.map((model) => [model.id, modelDefinition(model)])),
+	};
+}
+
+/** `live` as the pane shows it. */
+export function modelDetails(live: LiveModel): ModelDetails {
+	const { id, contextWindow, images, retiresOn } = live;
+	const { map, sent } = reasoningOf(live);
+	const price = priceOf(live);
+	const rates = ({ input, output, cacheRead }: OllamaCloudRates) => ({ input, output, cacheRead });
+	return {
+		id,
+		contextWindow,
+		maxTokens: modelOf(live).maxTokens,
+		images,
+		reasoning: map === undefined ? "none" : sent ? "levels" : "always",
+		levels: sent ? Object.entries(map ?? {}).flatMap(([level, value]) => (value === null ? [] : [level])) : [],
+		price:
+			price === undefined
+				? null
+				: { regular: rates(price), ...(price.offPeak === undefined ? {} : { offPeak: rates(price.offPeak) }) },
+		...(retiresOn === undefined ? {} : { retiresOn }),
 	};
 }

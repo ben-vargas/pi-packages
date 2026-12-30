@@ -11,9 +11,11 @@
 // account's life, so neither a caller who leaves nor a second sign-in cuts one off.
 
 import {
+	type Admission,
 	arr,
 	bool,
 	type Ctx,
+	deny,
 	EpochMs,
 	epochNow,
 	epochOf,
@@ -40,9 +42,11 @@ import { ModelRows, modelRows } from "@earendil-works/pi-roam/v1/server/provider
 import { Secrets, valueUnavailable } from "@earendil-works/pi-roam/v1/server/secrets";
 import { type LiveModel, savedModels } from "../extensions/shared/catalog.ts";
 import { FACTS } from "../extensions/shared/facts.generated.ts";
+import { admitWith } from "./admission.ts";
 import { OllamaCloudProvider, OllamaCloudProviderId } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { LIST_FORMAT, type OfferedModels, offeredModels } from "./models.ts";
+import { ModelDetails, OllamaCloudModels } from "./model-details.ts";
+import { LIST_FORMAT, modelDetails, type OfferedModels, offeredModels } from "./models.ts";
 import { ollamaCloudPlugin } from "./plugin.ts";
 import { Refresher } from "./refresher.ts";
 import { readKey, saveKey } from "./sign-in.ts";
@@ -86,6 +90,8 @@ export const OllamaCloudAccount = ollamaCloudPlugin.local("account", {
 		/** Its models: its list, or this version's until it has one. */
 		rows: ModelRows,
 		refreshedAt: ModelsRefreshedAt,
+		/** The models of its list for people to read about, also while it needs a sign-in: the list is public. */
+		details: arr(ModelDetails),
 		/** Model `model`'s definition (pi-ai's, plain JSON); `null`: not offered. */
 		definition: method(obj({ model: ModelId }), union([unknown(), nul()])),
 		authorize: method(obj({}), RequestAuth),
@@ -200,6 +206,7 @@ export function serveOllamaCloudAccount(host: FacetHost<PiRoamPrincipal>): void 
 				if (token === "" || lost) return { kind: "none" };
 				return checkedAt === NO_TIME ? { kind: "never" } : { kind: "refreshed", at: checkedAt };
 			}),
+			details: self.derive([listNow], ([now]) => liveOf(now).map(modelDetails)),
 			definition: async ({ model }) => offeredOf(login.value.value, listNow.value).definitions.get(model) ?? null,
 			authorize: async (_args, ctx) => {
 				// Once more when a sign-in again replaced the key as it was read: the request goes out with the new one.
@@ -247,6 +254,21 @@ export function serveOllamaCloudAccount(host: FacetHost<PiRoamPrincipal>): void 
 			},
 		};
 	});
+}
+
+/** One value, so an unchanged admission re-admits nobody. */
+const READERS_ONLY: Admission<never> = deny(
+	"ollama-cloud: a login's models are for people who may read it",
+	messages.message("modelsReadersOnly"),
+);
+
+/** Serves `OllamaCloudModels` on `host`. */
+export function serveOllamaCloudModels(host: FacetHost<PiRoamPrincipal>): void {
+	host.serve(
+		OllamaCloudModels,
+		({ provider }, _principal, _admitted, self) => ({ models: self.get(OllamaCloudAccount, { provider }).details }),
+		{ admit: admitWith("read", READERS_ONLY) },
+	);
 }
 
 /** `stored` with its models checked; no list where it is of another format, or any of them is damaged. */

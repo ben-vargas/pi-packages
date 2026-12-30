@@ -53,12 +53,14 @@ Pi asks Ollama once whether the key is right, as you enter it. If Ollama can't a
 
 If you added Ollama Cloud as a compatible endpoint before, make this provider first, switch your sessions to it, then delete the endpoint.
 
-## Usage
+## The Ollama Cloud view
 
-**Ollama Cloud usage** opens beside a session's chat. Open it in either of these ways:
+It opens beside a session's chat, and has two sides, **Usage** and **Models**. Open it in either of these ways:
 
-- Press ⌘K (Ctrl+K on Windows and Linux) and choose **Open Ollama Cloud usage**.
-- Choose **+** (Add a view) next to the Chat tab, then **Ollama Cloud usage**.
+- Press ⌘K (Ctrl+K on Windows and Linux) and choose **Open Ollama Cloud usage** or **Open Ollama Cloud models**.
+- Choose **+** (Add a view) next to the Chat tab, then **Ollama Cloud**.
+
+### Usage
 
 It shows what your plan has: session and weekly limits for older plans, monthly credits for newer ones, and credits you bought. Below that is what you used in the last 7 days, by model. For older plans Ollama only reports requests, not tokens or cost.
 
@@ -66,7 +68,11 @@ It shows what your plan has: session and weekly limits for older plans, monthly 
 - **On a team,** the balance is the whole team's and the usage is only yours.
 - **Only people who can manage the login** (its Admin) can see it. Reading it doesn't use any of your plan.
 
-## Models
+### Models
+
+Every model has a row with its price now. Click it for its context size, output limit, image input, reasoning levels, and regular and off-peak price. You can search, or show only models that read images. Everyone who can see the provider can see its models.
+
+## The model list
 
 - The list is Ollama's own: every Ollama Cloud chat model that can use tools, with its context size, image input and exact reasoning levels.
 - Pi reads it when you sign in, then every four hours while a page or session is using the provider, and when you choose **Refresh models** in the provider's Settings.
@@ -77,7 +83,7 @@ It shows what your plan has: session and weekly limits for older plans, monthly 
 ## Good to know
 
 - **Long answers:** each model may write as much as Ollama allows, which is about a million tokens for some. A model stuck in a loop could use a lot of your plan in one answer, so stop it if you see one.
-- **Costs** are what your use would come to at the prices on [ollama.com/pricing](https://ollama.com/pricing), off-peak ones included. Model lists show the regular price. With a plan, that isn't what you pay.
+- **Costs** are what your use would come to at the prices on [ollama.com/pricing](https://ollama.com/pricing), off-peak ones included. Pi's own model lists show the regular price; **Models** shows both. With a plan, that isn't what you pay.
 - **Your key** is encrypted in Pi's vault and deleted with the provider. The server hands it to a session's worker for each request. It goes only to `https://ollama.com`, and is never shown to people or in what agents read.
 
 ## Develop

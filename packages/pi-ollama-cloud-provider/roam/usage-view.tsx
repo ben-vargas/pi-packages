@@ -1,85 +1,53 @@
-// The usage pane, a side entry of a session's area: what is left of the plans of the Ollama Cloud logins that apply to the
-// session, and what was used of them. Each is held while the pane shows on a visible page, which is when the server reads
-// it (`usage-feed.ts`), as often as Ollama allows: so there is no Refresh. A login the reader doesn't manage says so.
+// The pane's Usage side: what is left of an Ollama Cloud login's plan, and what was used of it. It is held while it shows on a
+// visible page, which is when the server reads it (`usage-feed.ts`), as often as Ollama allows: so there is no Refresh. A
+// login the reader doesn't manage says so.
 
 import { ButtonLink, Heading, Meter, Text } from "@earendil-works/elanor-react";
 import { type EpochMs, NO_TIME, type WorkspaceId } from "@earendil-works/pi-roam/v1";
-import { ErrorLine, NotAvailable, useHeld, useLinks, useMessages, useThings } from "@earendil-works/pi-roam/v1/web";
+import { ErrorLine, useHeld, useLinks, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { FromLabel } from "@earendil-works/pi-roam/v1/web/kit";
-import type { SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
-import { type ReactNode, useId, useMemo, useSyncExternalStore } from "react";
-import { OllamaCloudProvider, type OllamaCloudProviderId } from "./contract.ts";
+import { type ReactNode, useId, useSyncExternalStore } from "react";
+import { useClock } from "./clock.ts";
+import type { OllamaCloudProviderId } from "./contract.ts";
 import { messages } from "./messages.ts";
-import styles from "./usage.module.css";
+import styles from "./pane.module.css";
 import { type Left, OllamaCloudUsage, type Trouble, type UsageNow, type Used, type UsedByModel } from "./usage.ts";
 
 const READ = ["now"] as const;
 
-/** The pane of session `session`. */
-export function UsagePaneView({ session }: SidePartProps<undefined>) {
-	const { t } = useMessages(messages);
-	// A session's workspace has its session's id.
-	const workspace = session as string as WorkspaceId;
-	const logins = useThings(workspace, { kind: OllamaCloudProvider });
-	// The nearest first: the one a session most likely uses.
-	const rows = useMemo(
-		() => (logins.kind === "ready" ? logins.rows.filter((row) => !row.hidden).reverse() : []),
-		[logins],
-	);
-	if (logins.kind === "unavailable") return <NotAvailable />;
-	return (
-		<div className={styles.pane} data-ollama-cloud-usage="">
-			{logins.kind === "loading" ? <Text className={styles.quiet}>{t("loading")}</Text> : null}
-			{logins.kind === "failed" ? <ErrorLine text={logins.error} /> : null}
-			{logins.kind === "ready" && rows.length === 0 ? <Text>{t("noLogin")}</Text> : null}
-			{rows.map((row) => (
-				<LoginUsage
-					// Several may have the same name: then each says where it comes from.
-					from={rows.length > 1 ? row.from : undefined}
-					home={row.from ?? workspace}
-					key={row.thing}
-					name={row.name}
-					provider={row.thing as string as OllamaCloudProviderId}
-					workspace={workspace}
-				/>
-			))}
-		</div>
-	);
-}
-
-/** One login's usage: `home` is where the login lives, `from` what to say of that (`undefined`: nothing). */
-function LoginUsage({
+/** One login's usage: `home` is where the login lives, `named` its name and what to say of that, where there are several. */
+export function LoginUsage({
 	workspace,
 	home,
-	from,
+	named,
 	provider,
-	name,
 }: {
 	readonly workspace: WorkspaceId;
 	readonly home: WorkspaceId;
-	readonly from: WorkspaceId | null | undefined;
+	readonly named: { readonly name: string; readonly from: WorkspaceId | null } | undefined;
 	readonly provider: OllamaCloudProviderId;
-	readonly name: string;
 }) {
 	const { t } = useMessages(messages);
 	const visible = useSyncExternalStore(visibility.subscribe, visibility.read);
 	const hold = useHeld(OllamaCloudUsage, visible ? { workspace, provider } : undefined, READ);
 	return (
 		<section className={styles.login} data-ollama-cloud-usage-login={provider}>
-			<header>
-				<Heading level={2} size={6}>
-					{name}
-				</Heading>
-				{from === undefined ? null : (
+			{named === undefined ? null : (
+				<header>
+					<Heading level={3} size={6}>
+						{named.name}
+					</Heading>
 					<Text className={styles.quiet} data-ollama-cloud-usage-from="">
-						<FromLabel from={from} />
+						<FromLabel from={named.from} />
 					</Text>
-				)}
-			</header>
+				</header>
+			)}
 			{hold.kind === "loading" ? <Text className={styles.quiet}>{t("loading")}</Text> : null}
 			{hold.kind === "unavailable" ? <Text>{hold.why ?? t("usageManagersOnly")}</Text> : null}
 			{hold.kind === "failed" ? <ErrorLine text={hold.error} /> : null}
-			{hold.kind === "ready" ? <Usage home={home} now={hold.held.data.now} provider={provider} /> : null}
+			{hold.kind === "ready" ? (
+				<Usage home={home} level={named === undefined ? 3 : 4} now={hold.held.data.now} provider={provider} />
+			) : null}
 		</section>
 	);
 }
@@ -87,10 +55,13 @@ function LoginUsage({
 /** What is left, what was used, and why either couldn't be read last. */
 function Usage({
 	now,
+	level,
 	home,
 	provider,
 }: {
 	readonly now: UsageNow;
+	/** Its own heading's, under the login's or the pane's. */
+	readonly level: 3 | 4;
 	readonly home: WorkspaceId;
 	readonly provider: OllamaCloudProviderId;
 }) {
@@ -106,7 +77,7 @@ function Usage({
 			{leftTrouble === "none" ? null : <TroubleLine home={home} provider={provider} trouble={leftTrouble} />}
 			{/* Said once where both failed for the same reason. */}
 			{used === null && (usedTrouble === "none" || usedTrouble === leftTrouble) ? null : (
-				<ByModel used={used}>
+				<ByModel level={level} used={used}>
 					{usedTrouble === "none" || usedTrouble === leftTrouble ? null : (
 						<TroubleLine home={home} provider={provider} trouble={usedTrouble} />
 					)}
@@ -168,12 +139,20 @@ function LeftOver({ left }: { readonly left: Left }) {
 }
 
 /** What was used, by model, and what `children` say of it; without `used`, only that. */
-function ByModel({ used, children }: { readonly used: UsedByModel | null; readonly children: ReactNode }) {
+function ByModel({
+	used,
+	level,
+	children,
+}: {
+	readonly used: UsedByModel | null;
+	readonly level: 3 | 4;
+	readonly children: ReactNode;
+}) {
 	const { t } = useMessages(messages);
 	const heading = useId();
 	return (
 		<div className={styles.used} data-ollama-cloud-used="">
-			<Heading id={heading} level={3} size={6}>
+			<Heading id={heading} level={level} size={6}>
 				{t("yourUsage")}
 			</Heading>
 			{used === null ? null : used.total.requests === 0 ? (
@@ -282,7 +261,7 @@ function TroubleLine({
 /** The time until `at` in words, current to half a minute; `undefined` once it passed, and for `NO_TIME`. */
 function useTimeUntil(at: EpochMs): string | undefined {
 	const { t } = useMessages(messages);
-	const now = useSyncExternalStore(clock.subscribe, clock.read);
+	const now = useClock();
 	if (at === NO_TIME || at <= now) return undefined;
 	const minutes = Math.floor((at - now) / 60_000);
 	if (minutes < 1) return t("underAMinute");
@@ -290,17 +269,6 @@ function useTimeUntil(at: EpochMs): string | undefined {
 	const hours = Math.floor(minutes / 60);
 	return hours < 24 ? t("hours", hours, minutes % 60) : t("days", Math.floor(hours / 24), hours % 24);
 }
-
-const TICK_MS = 30_000;
-
-/** The time, to half a minute: the same value between two ticks, as a store's snapshot has to be. */
-const clock = {
-	read: () => Math.floor(Date.now() / TICK_MS) * TICK_MS,
-	subscribe: (listener: () => void) => {
-		const timer = setInterval(listener, TICK_MS);
-		return () => clearInterval(timer);
-	},
-};
 
 /** Whether the page shows. */
 const visibility = {

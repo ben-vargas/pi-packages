@@ -1,4 +1,4 @@
-/* The usage pane: each login's limits and what was used, one under the other. */
+/* The pane: its name and sides, then each login's limits and what was used, one under the other. */
 
 .pane {
 	display: flex;
@@ -9,6 +9,14 @@
 	overflow: auto;
 	padding: var(--semantic-dimension-space-padding-medium);
 	background: var(--semantic-color-background-canvas);
+}
+
+.head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
 }
 
 .login {

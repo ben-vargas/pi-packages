@@ -6,7 +6,12 @@ The Pi Roam plugin's changes. It shares its version with the package, whose Pi C
 
 ### Added
 
+- **Models**, beside a session's chat: every Ollama Cloud model with its price, context size, output limit, reasoning levels and retirement date. Open it from the command menu (⌘K), or with the new switch in the usage view.
 - A model that is newer than your version of the plugin gets its price from [Ollama's pricing page](https://ollama.com/pricing). Before, it had none until the next release.
+
+### Changed
+
+- The **Ollama Cloud usage** view is now called **Ollama Cloud**, since it shows both. It still opens on your usage.
 
 ### Fixed
 
