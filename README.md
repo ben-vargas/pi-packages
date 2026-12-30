@@ -1,8 +1,8 @@
 # pi-packages
 
-These are packages built for my personal use and shared with the community of [pi](https://github.com/badlogic/pi-mono) in case it helps others.
+These are packages for [Pi](https://github.com/earendil-works/pi) and plugins for [Pi Roam](https://pi.dev/roam), built for my personal use and shared with the community in case it helps others.
 
-Pi packages can include extensions, skills, prompt templates, and themes. See the [pi packages docs](https://github.com/badlogic/pi-mono/blob/main/packages/coding-agent/docs/packages.md) for details.
+Pi packages can include extensions, skills, prompt templates, and themes. See the [Pi packages docs](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/packages.md) for details. One package can also hold a Pi Roam plugin: see [Pi Roam](#pi-roam) for the ones that do and how to install them.
 
 ## Packages
 
@@ -22,9 +22,9 @@ Pi packages can include extensions, skills, prompt templates, and themes. See th
 
 Each package has its own README with setup instructions, usage, and configuration details.
 
-`pi-exa-mcp` and `pi-firecrawl` are deprecated: Pi 0.99.0 added built-in MCP support, which connects to Exa's and Firecrawl's MCP servers directly. Installing this repository from git (`pi install git:github.com/ben-vargas/pi-packages`) no longer loads them, so after `pi update` their tools are gone from existing git installs. Each package's README explains how to move to Pi's MCP support. Both remain installable from npm.
+`pi-exa-mcp` and `pi-firecrawl` are deprecated: Pi 0.99.0 added built-in MCP support, which connects to Exa's and Firecrawl's MCP servers directly. Installing this repository from git (`pi install git:github.com/ben-vargas/pi-packages`) no longer loads them, so after `pi update --extensions` their tools are gone from existing git installs. Each package's README explains how to move to Pi's MCP support. Both remain installable from npm.
 
-`pi-claude-code-use` is unmaintained: I can no longer test it, because I'm unwilling to use my account in third-party harnesses, especially against the terms of Anthropic's Cyber Verification Program (CVP). Installing this repository from git no longer loads it, so after `pi update` it is gone from existing git installs. It remains installable from npm at 3.0.1, with no assurance that it still works.
+`pi-claude-code-use` is unmaintained: I can no longer test it, because I'm unwilling to use my account in third-party harnesses, especially against the terms of Anthropic's Cyber Verification Program (CVP). Installing this repository from git no longer loads it, so after `pi update --extensions` it is gone from existing git installs. It remains installable from npm at 3.0.1, with no assurance that it still works.
 
 Security notes and dependency audit status are tracked in `SECURITY.md`.
 

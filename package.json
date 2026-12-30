@@ -2,7 +2,7 @@
   "name": "pi-packages",
   "version": "1.0.0",
   "private": true,
-  "description": "Packages for pi, the AI coding agent",
+  "description": "Packages for Pi and plugins for Pi Roam",
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p packages/pi-synthetic-provider/tsconfig.roam.json",
     "lint": "biome check .",
@@ -23,6 +23,8 @@
     "pi-packages",
     "pi-extensions",
     "pi-coding-agent",
+    "pi-roam",
+    "pi-roam-plugin",
     "extensions",
     "ai",
     "ai-provider",
