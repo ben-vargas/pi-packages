@@ -23,6 +23,7 @@ function run(register: (pi: ExtensionAPI) => void) {
 	const setModel = vi.fn(async (_model: { id: string }) => true);
 	register({ registerCommand: (_name: string, one: Command) => (command = one), setModel } as unknown as ExtensionAPI);
 	const said: string[] = [];
+	const terminal = { rows: 60, columns: 120 };
 	let panel: (Component & { handleInput(data: string): void }) | undefined;
 	let closed = false;
 	const refresh = vi.fn(async (_options: object) => ({ errors: new Map<string, Error>() }));
@@ -33,23 +34,26 @@ function run(register: (pi: ExtensionAPI) => void) {
 		modelRegistry: {
 			getApiKeyForProvider: async (): Promise<string | undefined> => "the-key",
 			refresh,
-			find: (_provider: string, id: string) => ({ id }),
+			find: (_provider: string, id: string) => ({ id, contextWindow: 1000, maxTokens: 100 }),
 		},
 		ui: {
 			notify: (text: string) => said.push(text),
 			custom: async (make: (...args: unknown[]) => typeof panel) => {
-				const tui = { terminal: { rows: 60, columns: 120 }, requestRender: () => {} };
+				const tui = { terminal, requestRender: () => {} };
 				panel = make(tui, theme, undefined, () => (closed = true));
 			},
 		},
 	};
 	return {
 		ctx,
+		terminal,
 		said,
 		setModel,
 		refresh,
 		call: (args = "") => (command as Command).handler(args, ctx as never),
 		text: () => (panel?.render(110) ?? []).join("\n"),
+		/** The same on one line, as a person reads wrapped text. */
+		prose: () => (panel?.render(110) ?? []).join(" ").replace(/\s+/g, " "),
 		press: (data: string) => panel?.handleInput(data),
 		closed: () => closed,
 		shown: () => panel !== undefined,
@@ -88,7 +92,7 @@ describe("/ollama-cloud-models", () => {
 		expect(pi.text()).toContain("ollama-cloud/deepseek-v4.1-flash");
 		pi.press("\r");
 		await vi.waitFor(() => expect(pi.closed()).toBe(true));
-		expect(pi.setModel).toHaveBeenCalledWith({ id: "deepseek-v4.1-flash" });
+		expect(pi.setModel).toHaveBeenCalledWith(expect.objectContaining({ id: "deepseek-v4.1-flash" }));
 	});
 
 	it("starts at the model in use, and says how a model without levels reasons", async () => {
@@ -97,6 +101,13 @@ describe("/ollama-cloud-models", () => {
 		await pi.call();
 		expect(pi.text()).toContain("ollama-cloud/mistral-large-4");
 		expect(pi.text()).toContain("always, as the model decides");
+	});
+
+	it("shows the limits Pi uses, changed by models.json", async () => {
+		const pi = models();
+		pi.ctx.modelRegistry.find = (_provider, id) => ({ id, contextWindow: 200_000, maxTokens: 13_001 });
+		await pi.call();
+		expect(pi.text()).toContain("up to 13,001 tokens");
 	});
 
 	it("reads the list again only when asked, and shows the last one where that fails", async () => {
@@ -158,7 +169,51 @@ describe("/ollama-cloud-usage", () => {
 		const pi = usage();
 		await pi.call();
 		expect(pi.text()).toContain("99.95% left");
-		expect(pi.text()).toContain("Usage by model: Ollama Cloud can't say right now");
+		expect(pi.prose()).toContain("Usage by model: Ollama Cloud can't say right now");
+	});
+
+	it("asks Ollama once a minute at most, and waits as long as Ollama says", async () => {
+		let answer: () => unknown = () => balance;
+		const asked = fakeOllama({}, { "/api/balance": () => answer(), [USED]: { totals: { request_count: 0 } } });
+		const count = () => asked.filter(({ path }) => path === "/api/balance").length;
+		const pi = usage();
+		await Promise.all([pi.call(), pi.call()]);
+		await pi.call();
+		expect(count()).toBe(1);
+		vi.advanceTimersByTime(61_000);
+		answer = () => new Response("", { status: 429, headers: { "Retry-After": "80" } });
+		await pi.call();
+		expect(count()).toBe(2);
+		expect(pi.text()).toContain("99.95% left");
+		expect(pi.prose()).toContain("Try again in 80 seconds");
+		vi.advanceTimersByTime(70_000);
+		await pi.call();
+		expect(count()).toBe(2);
+		expect(pi.prose()).toContain("Try again in 10 seconds");
+		vi.advanceTimersByTime(11_000);
+		answer = () => balance;
+		await pi.call();
+		expect(count()).toBe(3);
+		// Another account's numbers are never this one's.
+		pi.ctx.modelRegistry.getApiKeyForProvider = async () => "another-key";
+		await pi.call();
+		expect(asked.at(-1)?.key).toBe("another-key");
+	});
+
+	it("scrolls where the terminal is too low for all of it", async () => {
+		const groups = Array.from({ length: 10 }, (_, at) => ({ model: `model-${at}`, request_count: 10 - at }));
+		fakeOllama({}, { "/api/balance": balance, [USED]: { totals: { request_count: 60, groups } } });
+		const pi = usage();
+		pi.terminal.rows = 24;
+		await pi.call();
+		expect(pi.text().split("\n").length).toBeLessThanOrEqual(22);
+		expect(pi.text()).toContain("↑↓ scroll");
+		expect(pi.text()).not.toContain("Total");
+		for (let at = 0; at < 30; at++) pi.press("\x1b[B");
+		expect(pi.text()).toContain("Total");
+		expect(pi.text()).toContain("model-9");
+		for (let at = 0; at < 30; at++) pi.press("\x1b[A");
+		expect(pi.text()).toContain("Session");
 	});
 
 	it("says what to do without a key, with a wrong one, and after too many reads", async () => {
@@ -171,8 +226,11 @@ describe("/ollama-cloud-usage", () => {
 		await pi.call();
 		expect(pi.said.at(-1)).toContain("didn't accept your API key");
 		expect(pi.shown()).toBe(false);
-		expect(problemOf(new OllamaCloudHttpError("/api/balance", 429, 17))).toContain("in 17 seconds");
-		expect(problemOf(new DOMException("late", "TimeoutError"))).toContain("didn't answer in time");
+		const nextAt = Date.now() + 80_000;
+		expect(problemOf({ problem: new OllamaCloudHttpError("/api/balance", 429, 80), nextAt })).toContain(
+			"in 80 seconds",
+		);
+		expect(problemOf({ problem: new DOMException("late", "TimeoutError"), nextAt })).toContain("didn't answer in time");
 	});
 
 	it("shows monthly and bought credits, and cost where Ollama says it", () => {

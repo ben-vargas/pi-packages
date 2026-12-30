@@ -15,8 +15,18 @@ export interface ErrorHints {
 /** `text` (Pi's error text of a chat request with `key`), explained where people can do something, without the key. */
 export function explainChatError(text: string, key: string, { signIn }: ErrorHints): string {
 	const clean = withoutKey(text, key);
-	const status = Number(/^\W*(\d{3})\b/.exec(clean)?.[1]);
+	// An error in the middle of an answer comes without a status.
+	const status = Number(/^\W*(\d{3})\b/.exec(clean)?.[1] ?? Number.NaN);
 	const said = saidOf(clean);
+	// Pi doesn't try again where a quota is exceeded. Its own words around Ollama's ("Server requested 1200s retry
+	// delay") would have it try.
+	if (/usage limit/i.test(clean) && (Number.isNaN(status) || status === 429)) {
+		return `Ollama Cloud quota exceeded: ${said ?? "your plan's usage limit is reached"}`;
+	}
+	if (Number.isNaN(status)) {
+		// Pi tries again later, as it does with a status.
+		return /concurrent requests/i.test(clean) ? `Too many requests at once: ${said ?? clean}` : clean;
+	}
 	switch (status) {
 		case 401:
 			return `Ollama Cloud didn't accept your API key. ${signIn}`;
@@ -27,14 +37,11 @@ export function explainChatError(text: string, key: string, { signIn }: ErrorHin
 		case 404:
 		case 410:
 			return `Ollama Cloud doesn't have this model any more: ${said ?? "it may have been retired"}. Choose another model.`;
-		case 429:
-			// Pi doesn't try again where a quota is exceeded.
-			if (/usage limit/i.test(clean))
-				return `Ollama Cloud quota exceeded: ${said ?? "your plan's usage limit is reached"}`;
-			return clean;
-		default:
-			return clean;
 	}
+	// Any other request Ollama refuses for what is in it fails the same way again: without the `api_error` beside its
+	// words, Pi doesn't send it again, and still knows a conversation too long by them.
+	const refused = status >= 400 && status < 500 && ![408, 409, 425, 429].includes(status);
+	return refused && said !== undefined ? `${status}: ${said}` : clean;
 }
 
 /** Ollama's own sentence in an error's text: its `message` or `error`, without the reference it adds. */

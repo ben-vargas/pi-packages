@@ -53,7 +53,7 @@ What you see depends on your plan: session and weekly limits for older plans, mo
 
 If you're on a team, the balance is the whole team's and the usage is only yours.
 
-Reading your usage doesn't use any of your plan. Ollama allows it 10 times a minute, for all your apps together.
+Reading your usage doesn't use any of your plan. Ollama allows it 10 times a minute, for all your apps together, so Pi asks at most once a minute.
 
 ### Reasoning
 
@@ -86,7 +86,7 @@ Pi shows what your use would cost at the regular prices on [ollama.com/pricing](
 - If reading it fails, Pi keeps the last list. The first time, it uses the list that comes with this package.
 - Ollama's API doesn't give output limits or prices, so those come with each version of this package. A model that is newer than your version works right away, with an output limit of 65,536 tokens and no price.
 
-Your key is only ever sent to `https://ollama.com`. If your `models.json` gives this provider another address, the extension refuses to send requests there.
+This extension sends your key only to `https://ollama.com`, and refuses to send chat requests anywhere else if your `models.json` gives this provider another address. An `ollama-cloud` entry in `models.json` that also names another `api` is Pi's to handle, and Pi sends your key where that entry says.
 
 ## Moving from models.json
 

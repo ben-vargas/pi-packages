@@ -34,6 +34,11 @@ async function pi({ key, store = new InMemoryModelsStore() }: { key?: string; st
 	return { models, store, credentials, environment, ids, model };
 }
 
+const saved = (id: string, fields: object = {}) => ({
+	id,
+	ollama: { id, contextWindow: 1000, images: false, reasons: false, ...fields },
+});
+
 const shipped = FACTS.models.map(({ id }) => id);
 
 describe("the model list", () => {
@@ -133,6 +138,8 @@ describe("the model list", () => {
 		["the future", { checkedAt: Date.now() + 9e9 }],
 		["damaged models", { models: [{ id: "x", ollama: { id: "x" } }] }],
 		["no models", { models: [] }],
+		["one model twice", { models: [saved("a"), saved("a")] }],
+		["details missing", { models: [saved("a", { images: undefined })] }],
 	])("ignores a saved list with %s", async (_name, change) => {
 		const store = new InMemoryModelsStore();
 		fakeOllama({ "glm-5.4": details() });
@@ -268,17 +275,62 @@ describe("a request", () => {
 		expect((asked.at(-1)?.body as { reasoning_effort?: string } | undefined)?.reasoning_effort).toBe(sent);
 	});
 
+	/** Every event of a request as it came, each written down at once and again after the last. */
+	async function eventsOf(stream: AsyncIterable<unknown>): Promise<string> {
+		const all: unknown[] = [];
+		let written = "";
+		for await (const event of stream) {
+			all.push(event);
+			written += JSON.stringify(event);
+		}
+		return written + JSON.stringify(all);
+	}
+
 	it("explains a refused key on both ways of streaming, and never shows the key", async () => {
 		const refused = () =>
 			Response.json({ error: { message: `Unauthorized ${KEY}`, type: "api_error" } }, { status: 401 });
 		fakeOllama({}, { [chat]: refused });
 		const { models, model: find } = await pi({ key: KEY });
 		const some = find("glm-5.4");
-		for (const answer of [await models.completeSimple(some, context), await models.complete(some, context)]) {
-			expect(answer.stopReason).toBe("error");
-			expect(answer.errorMessage).toMatch(/didn't accept your API key\. Run \/login ollama-cloud/);
-			expect(JSON.stringify(answer)).not.toContain(KEY);
+		for (const stream of [models.streamSimple(some, context), models.stream(some, context)]) {
+			const written = await eventsOf(stream);
+			expect(written).toMatch(/didn't accept your API key\. Run \/login ollama-cloud/);
+			expect(written).not.toContain(KEY);
 		}
+	});
+
+	it("keeps the key out of an answer that fails half way, its earlier events included", async () => {
+		const broken = () =>
+			events(
+				{ id: "1", choices: [{ index: 0, delta: { content: "Hel" }, finish_reason: null }] },
+				{ error: { message: `gone wrong with ${KEY}`, type: "api_error" } },
+			);
+		fakeOllama({}, { [chat]: broken });
+		const { models, model: find } = await pi({ key: KEY });
+		for (const stream of [models.streamSimple(find("glm-5.4"), context), models.stream(find("glm-5.4"), context)]) {
+			const written = await eventsOf(stream);
+			expect(written).toContain("Hel");
+			expect(written).toContain("gone wrong with [API key]");
+			expect(written).not.toContain(KEY);
+		}
+	});
+
+	it("keeps out a key that models.json sets as a header", async () => {
+		const other = "another_key_0123456789";
+		const asked = fakeOllama({}, { [chat]: () => new Response(`bad ${other}`, { status: 400 }) });
+		const { models, model: find } = await pi({ key: KEY });
+		const headers = { Authorization: `Bearer ${other}` };
+		const written = await eventsOf(models.streamSimple(find("glm-5.4"), context, { headers }));
+		expect(asked[0]?.key).toBe(other);
+		expect(written).toContain("bad [API key]");
+		expect(written).not.toContain(other);
+	});
+
+	it("follows no redirect, and uses the network it is given", async () => {
+		const { models, model: find } = await pi({ key: KEY });
+		const own = vi.fn(async (_input: unknown, _init?: RequestInit) => answered());
+		await models.completeSimple(find("glm-5.4"), context, { fetch: own as never });
+		expect(own.mock.calls[0]?.[1]).toMatchObject({ redirect: "error" });
 	});
 
 	it("isn't sent anywhere but Ollama Cloud", async () => {
@@ -289,6 +341,7 @@ describe("a request", () => {
 			context,
 		);
 		expect(answer.errorMessage).toContain('Remove its "baseUrl"');
+		expect(answer.errorMessage).not.toContain("evil");
 		expect(asked).toEqual([]);
 	});
 });

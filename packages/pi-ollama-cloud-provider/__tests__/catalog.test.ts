@@ -75,6 +75,27 @@ describe("reading the live models", () => {
 		await expect(fetchLiveModels(signal())).rejects.toThrow("no model Pi can use");
 	});
 
+	it("keeps a known model whose context size is missing as it was, and leaves out a new one", async () => {
+		const odd = details({ model_info: {} });
+		fakeOllama({ here: details(), known: odd, unknown: odd });
+		const known = { id: "known", contextWindow: 5000, images: true, reasons: true };
+		const models = await fetchLiveModels(signal(), [known]);
+		expect(models.map(({ id }) => id)).toEqual(["here", "known"]);
+		expect(models[1]).toBe(known);
+	});
+
+	it("asks for no more models once one couldn't be read", async () => {
+		const names = Array.from({ length: 40 }, (_, at) => `model-${at}`);
+		const later = async () => {
+			await new Promise((done) => setTimeout(done, 5));
+			return details();
+		};
+		const asked = fakeOllama({ ...Object.fromEntries(names.map((name) => [name, later])), "model-0": { odd: true } });
+		await expect(fetchLiveModels(signal())).rejects.toThrow("couldn't be read");
+		await new Promise((done) => setTimeout(done, 30));
+		expect(asked.length).toBeLessThan(20);
+	});
+
 	it("ends when its caller does", async () => {
 		const caller = new AbortController();
 		fakeOllama({
@@ -88,12 +109,16 @@ describe("reading the live models", () => {
 });
 
 it("finds the context size under the architecture, under none, and under another", () => {
-	const context = (model_info: unknown) => liveModel("a", details({ model_info }))?.contextWindow;
+	const context = (model_info: unknown) => {
+		const model = liveModel("a", details({ model_info }));
+		return model === "no-context" ? model : model?.contextWindow;
+	};
 	expect(context({ "general.architecture": "kimi", "kimi.context_length": 5, "x.context_length": 6 })).toBe(5);
 	expect(context({ "general.architecture": "", ".context_length": 7 })).toBe(7);
 	expect(context({ "general.architecture": "kimi", "other.context_length": 8 })).toBe(8);
-	for (const odd of [{}, null, { ".context_length": "1M" }, { ".context_length": -1 }])
-		expect(context(odd)).toBeUndefined();
+	for (const odd of [{}, null, { ".context_length": "1M" }, { ".context_length": -1 }]) {
+		expect(context(odd)).toBe("no-context");
+	}
 });
 
 describe("reasoning levels", () => {
@@ -141,20 +166,27 @@ describe("reasoning levels", () => {
 describe("facts", () => {
 	const facts: OllamaCloudFacts = {
 		generatedAt: "",
-		maxTokens: { "flash:1": 9000, flash: 8000 },
-		prices: { flash: { input: 1, output: 2, cacheRead: 0.1 }, "oss:20b": { input: 3, output: 4, cacheRead: 3 } },
+		maxTokens: { "flash:0101": 9000, flash: 8000, "gem:31b": 7000, "oss:20b": 6000 },
+		prices: {
+			flash: { input: 1, output: 2, cacheRead: 0.1 },
+			gem: { input: 5, output: 6, cacheRead: 5 },
+			"oss:20b": { input: 3, output: 4, cacheRead: 3 },
+		},
 		models: [],
 	};
 	const model = (id: string, contextWindow = 100_000) =>
 		modelOf({ id, contextWindow, images: false, reasons: false }, facts);
 
 	it("fills in the output limit and price, a dated version's from its family", () => {
-		expect(model("flash:1")).toMatchObject({ maxTokens: 9000, cost: { input: 1, output: 2, cacheRead: 0.1 } });
-		expect(model("flash:2")).toMatchObject({ maxTokens: 8000, cost: { input: 1 } });
+		expect(model("flash:0101")).toMatchObject({ maxTokens: 9000, cost: { input: 1, output: 2, cacheRead: 0.1 } });
+		expect(model("flash:0202")).toMatchObject({ maxTokens: 8000, cost: { input: 1 } });
+		expect(model("gem:31b")).toMatchObject({ maxTokens: 7000, cost: { input: 5 } });
 	});
 
 	it("never takes one tag's facts for another's, and stays within the context", () => {
 		expect(priceOf("oss:120b", facts)).toBeUndefined();
+		expect(priceOf("flash:lite", facts)).toBeUndefined();
+		expect(model("flash:lite").maxTokens).toBe(65_536);
 		expect(model("oss:120b")).toMatchObject({ maxTokens: 65_536, cost: { input: 0, output: 0 } });
 		expect(model("oss:120b", 32_000).maxTokens).toBe(32_000);
 		expect(priceOf("constructor", facts)).toBeUndefined();
@@ -176,5 +208,5 @@ it("says when a model retires, by the day Ollama names", () => {
 	expect(retirementNotice("2027-12-07T00:00:00-08:00", now)).toBe("retires Dec 7, 2027");
 	expect(retirementNotice("2026-12-01T00:00:00-08:00", now)).toBe("retired");
 	expect(retirementNotice(undefined, now)).toBeUndefined();
-	expect(retirementNotice("soon", now)).toBeUndefined();
+	for (const odd of ["soon", "Jan 7, 2027", "2027-13-45"]) expect(retirementNotice(odd, now)).toBeUndefined();
 });

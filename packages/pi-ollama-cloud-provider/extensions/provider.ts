@@ -17,10 +17,12 @@ import {
 	type Model,
 	type Provider,
 	type RefreshModelsContext,
+	type StreamOptions,
 } from "@earendil-works/pi-ai";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/compat";
 import {
 	fetchLiveModels,
+	isDate,
 	isModelId,
 	type LiveModel,
 	modelOf,
@@ -64,8 +66,8 @@ export function ollamaCloudProvider(): OllamaCloudProvider {
 	/** When the list in use was read from Ollama; 0 for the shipped one. */
 	let checkedAt = 0;
 	const use = (next: readonly LiveModel[], at: number) => {
-		live = next;
 		models = next.map(chatModel);
+		live = next;
 		checkedAt = at;
 	};
 	const api = openAICompletionsApi();
@@ -87,7 +89,7 @@ export function ollamaCloudProvider(): OllamaCloudProvider {
 			if (!context.allowNetwork || context.signal.aborted) return;
 			const age = Date.now() - checkedAt;
 			if (!context.force && age >= 0 && age < FRESH_MS) return;
-			const read = await readLive(context.signal);
+			const read = await readLive(context.signal, live);
 			if (read === undefined) return;
 			const at = Date.now();
 			const persist = {
@@ -105,8 +107,9 @@ export function ollamaCloudProvider(): OllamaCloudProvider {
 			}
 		},
 		stream: (model, context, options) =>
-			guarded(model, options, () => api.stream(model, context, options) as AsyncIterable<AssistantMessageEvent>),
-		streamSimple: (model, context, options) => guarded(model, options, () => api.streamSimple(model, context, options)),
+			guarded(model, options, (own) => api.stream(model, context, { ...options, ...own })),
+		streamSimple: (model, context, options) =>
+			guarded(model, options, (own) => api.streamSimple(model, context, { ...options, ...own })),
 	};
 }
 
@@ -123,10 +126,10 @@ function chatModel(live: LiveModel): ChatModel {
 }
 
 /** The list from Ollama; `undefined` once `signal` ended it. */
-async function readLive(signal: AbortSignal): Promise<LiveModel[] | undefined> {
+async function readLive(signal: AbortSignal, previous: readonly LiveModel[]): Promise<LiveModel[] | undefined> {
 	const deadline = AbortSignal.timeout(REFRESH_MS);
 	try {
-		return await fetchLiveModels(AbortSignal.any([signal, deadline]));
+		return await fetchLiveModels(AbortSignal.any([signal, deadline]), previous);
 	} catch (error) {
 		if (signal.aborted) return undefined;
 		if (deadline.aborted) throw new Error(`Ollama Cloud didn't answer within ${REFRESH_MS / 1000} seconds`);
@@ -146,16 +149,18 @@ function savedLive(
 		const one = isRecord(row) ? row.ollama : undefined;
 		if (!isRecord(one) || !isModelId(one.id) || typeof one.contextWindow !== "number") return undefined;
 		if (!Number.isSafeInteger(one.contextWindow) || one.contextWindow <= 0) return undefined;
+		if (typeof one.images !== "boolean" || typeof one.reasons !== "boolean") return undefined;
+		if (live.some(({ id }) => id === one.id)) return undefined;
 		const thinking = Array.isArray(one.thinking)
 			? one.thinking.filter((value) => typeof value === "string" || typeof value === "boolean")
 			: undefined;
 		live.push({
 			id: one.id,
 			contextWindow: one.contextWindow,
-			images: one.images === true,
-			reasons: one.reasons === true,
+			images: one.images,
+			reasons: one.reasons,
 			...(thinking === undefined ? {} : { thinking }),
-			...(typeof one.retiresOn === "string" ? { retiresOn: one.retiresOn } : {}),
+			...(isDate(one.retiresOn) ? { retiresOn: one.retiresOn } : {}),
 		});
 	}
 	return live.length === 0 ? undefined : { live, checkedAt };
@@ -202,45 +207,87 @@ async function checkKey(key: string, signal: AbortSignal, tell: (message: string
 	}
 }
 
+/** What this provider reads of a request's options. */
+type Options = Pick<StreamOptions, "apiKey" | "fetch" | "signal">;
+
 /**
  * The events of the request `send` makes, its errors explained and the key taken out of them. A request that would go
  * anywhere but Ollama Cloud isn't sent: `models.json` can give this provider another address, and the key would go there.
  */
 function guarded(
 	model: Model<Api>,
-	options: { readonly apiKey?: string | undefined; readonly signal?: AbortSignal | undefined } | undefined,
-	send: () => AsyncIterable<AssistantMessageEvent>,
+	options: Options | undefined,
+	send: (own: Options) => AsyncIterable<AssistantMessageEvent>,
 ): AssistantMessageEventStream {
 	return lazyStream(
 		model,
 		async () => {
 			if (model.baseUrl !== OLLAMA_CLOUD_BASE_URL) {
 				throw new Error(
-					`Your models.json sends ${PROVIDER} requests to ${model.baseUrl}. Remove its "baseUrl" there, or give that provider another name.`,
+					`Your models.json gives ${PROVIDER} another address. Remove its "baseUrl" there, or give that provider another name.`,
 				);
 			}
-			return explained(send, options?.apiKey ?? "");
+			// The key as it is sent: `models.json` can set the header itself.
+			const keys = new Set(options?.apiKey ? [options.apiKey] : []);
+			return explained(() => send({ fetch: guardedFetch(options?.fetch, keys) }), keys);
 		},
 		undefined,
 		options?.signal,
 	);
 }
 
+/**
+ * The network as a chat request gets it: Ollama Cloud only, never on to another address, and an error's text without the
+ * key before anything reads it (Pi's log, its messages). Adds the key it saw sent to `keys`.
+ */
+function guardedFetch(fetchWith: Options["fetch"], keys: Set<string>): NonNullable<Options["fetch"]> {
+	return async (input, init) => {
+		const url = new URL(input instanceof Request ? input.url : input);
+		if (url.origin !== OLLAMA_CLOUD_HOST) throw new Error("This request isn't for Ollama Cloud");
+		const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+		const sent = /^Bearer\s+(\S+)$/i.exec(headers.get("authorization") ?? "")?.[1];
+		if (sent !== undefined) keys.add(sent);
+		const response = await (fetchWith ?? globalThis.fetch)(input, { ...init, redirect: "error" });
+		if (response.ok) return response;
+		const { status, statusText } = response;
+		const kept = new Headers(response.headers);
+		// The text's own size and packing are gone with it.
+		for (const name of ["content-length", "content-encoding", "transfer-encoding"]) kept.delete(name);
+		return new Response(withoutKeys(await response.text(), keys), { status, statusText, headers: kept });
+	};
+}
+
 async function* explained(
 	send: () => AsyncIterable<AssistantMessageEvent>,
-	key: string,
+	keys: ReadonlySet<string>,
 ): AsyncGenerator<AssistantMessageEvent> {
+	const explain = (text: string) => explainChatError(withoutKeys(text, keys), "", HINTS);
+	// Each event gets a message of its own: Pi's all share one, which may get its error while an earlier event is still
+	// waiting to be read.
+	const clean = (message: AssistantMessage): AssistantMessage => {
+		const { errorMessage, rawStopReason, diagnostics } = message;
+		return {
+			...message,
+			...(errorMessage === undefined
+				? {}
+				: {
+						errorMessage: message.stopReason === "aborted" ? withoutKeys(errorMessage, keys) : explain(errorMessage),
+					}),
+			...(rawStopReason === undefined ? {} : { rawStopReason: withoutKeys(rawStopReason, keys) }),
+			...(diagnostics === undefined ? {} : { diagnostics: JSON.parse(withoutKeys(JSON.stringify(diagnostics), keys)) }),
+		};
+	};
 	try {
 		for await (const event of send()) {
-			yield event.type === "error" ? { ...event, error: explainedMessage(event.error, key) } : event;
+			if (event.type === "error") yield { ...event, error: clean(event.error) };
+			else if (event.type === "done") yield { ...event, message: clean(event.message) };
+			else yield { ...event, partial: clean(event.partial) };
 		}
 	} catch (error) {
-		throw new Error(explainChatError(error instanceof Error ? error.message : String(error), key, HINTS));
+		throw new Error(explain(error instanceof Error ? error.message : String(error)));
 	}
 }
 
-function explainedMessage(message: AssistantMessage, key: string): AssistantMessage {
-	if (message.errorMessage === undefined) return message;
-	const text = message.stopReason === "aborted" ? withoutKey(message.errorMessage, key) : undefined;
-	return { ...message, errorMessage: text ?? explainChatError(message.errorMessage, key, HINTS) };
+function withoutKeys(text: string, keys: ReadonlySet<string>): string {
+	return [...keys].reduce(withoutKey, withoutKey(text, ""));
 }

@@ -39,6 +39,27 @@ describe("chat errors", () => {
 		expect(isRetryableAssistantError(failed(explain(busy)))).toBe(true);
 	});
 
+	it("knows both without a status, in the middle of an answer or in Pi's words around it", () => {
+		for (const text of [
+			body("weekly usage limit reached, rate limit", "rate_limit_error"),
+			"Server requested 1200s retry delay (max: 60s). 429 you've reached your session usage limit",
+		]) {
+			expect(isRetryableAssistantError(failed(text)), "what Pi makes of Ollama's own text").toBe(true);
+			expect(explain(text)).toMatch(/^Ollama Cloud quota exceeded/);
+			expect(isRetryableAssistantError(failed(explain(text)))).toBe(false);
+		}
+		const busy = "too many concurrent requests";
+		expect(isRetryableAssistantError(failed(busy)), "what Pi makes of Ollama's own text").toBe(false);
+		expect(isRetryableAssistantError(failed(explain(busy)))).toBe(true);
+	});
+
+	it("doesn't have Pi send again what Ollama refuses for what is in it", () => {
+		const text = `400: ${body("max_tokens (9) exceeds model's maximum output tokens (5)")}`;
+		expect(isRetryableAssistantError(failed(text)), "what Pi makes of Ollama's own text").toBe(true);
+		expect(explain(text)).toBe("400: max_tokens (9) exceeds model's maximum output tokens (5)");
+		expect(isRetryableAssistantError(failed(explain(text)))).toBe(false);
+	});
+
 	it("leaves what Pi acts on as it is: Ollama's own faults, and a conversation too long", () => {
 		expect(isRetryableAssistantError(failed(explain("503: overloaded")))).toBe(true);
 		const long = `400: ${body("prompt too long; exceeded max context length by 5 tokens")}`;

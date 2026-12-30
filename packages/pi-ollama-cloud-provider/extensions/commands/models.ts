@@ -4,7 +4,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { type SelectItem, SelectList, Spacer, Text } from "@earendil-works/pi-tui";
 import { type OllamaCloudProvider, PROVIDER } from "../provider.ts";
 import { type LiveModel, modelOf, priceOf, reasoningOf, retirementNotice } from "../shared/catalog.ts";
-import { showPanel } from "./overlay.ts";
+import { PANEL_ROWS, showPanel } from "./overlay.ts";
 
 export function registerModelsCommand(pi: ExtensionAPI, provider: OllamaCloudProvider): void {
 	pi.registerCommand("ollama-cloud-models", {
@@ -36,7 +36,7 @@ export function registerModelsCommand(pi: ExtensionAPI, provider: OllamaCloudPro
 			}));
 
 			await showPanel(ctx, 120, (tui, theme, done) => {
-				const list = new SelectList(items, Math.max(5, Math.min(items.length, tui.terminal.rows - 22)), {
+				const list = new SelectList(items, Math.max(5, Math.min(items.length, tui.terminal.rows - PANEL_ROWS - 8)), {
 					selectedPrefix: (text) => theme.fg("accent", text),
 					selectedText: (text) => theme.fg("accent", text),
 					description: (text) => theme.fg("muted", text),
@@ -49,7 +49,7 @@ export function registerModelsCommand(pi: ExtensionAPI, provider: OllamaCloudPro
 					details.setText(
 						row === undefined
 							? ""
-							: detailsOf(row)
+							: detailsOf(row, ctx.modelRegistry.find(PROVIDER, row.id))
 									.map(([name, value]) => `${theme.fg("muted", `${name}:`.padEnd(11))} ${value}`)
 									.join("\n"),
 					);
@@ -74,7 +74,7 @@ export function registerModelsCommand(pi: ExtensionAPI, provider: OllamaCloudPro
 				return {
 					title: "Ollama Cloud models",
 					subtitle: `${rows.length} models · prices are US dollars per million tokens`,
-					hint: "↑↓ choose · Enter switches to the model · Esc closes",
+					hint: () => "↑↓ choose · Enter switches to the model · Esc closes",
 					body: [list, new Spacer(1), details],
 					onInput: (data) => list.handleInput(data),
 				};
@@ -110,16 +110,21 @@ function summaryOf(live: LiveModel): string {
 		.join(" · ");
 }
 
-/** What the panel says of the chosen model. */
-function detailsOf(live: LiveModel): [string, string][] {
-	const { maxTokens, thinkingLevelMap } = modelOf(live);
+/** What the panel says of the chosen model, its limits as `used` by Pi: `models.json` can change them. */
+function detailsOf(
+	live: LiveModel,
+	used: { readonly contextWindow: number; readonly maxTokens: number } | undefined,
+): [string, string][] {
+	const own = modelOf(live);
+	const { thinkingLevelMap } = own;
+	const { contextWindow, maxTokens } = used ?? own;
 	const price = priceOf(live.id);
 	const { sent } = reasoningOf(live);
 	const levels = Object.entries(thinkingLevelMap ?? {}).flatMap(([level, value]) => (value === null ? [] : [level]));
 	const notice = retirementNotice(live.retiresOn);
 	return [
 		["Model", `${PROVIDER}/${live.id}`],
-		["Context", `${live.contextWindow.toLocaleString("en-US")} tokens`],
+		["Context", `${contextWindow.toLocaleString("en-US")} tokens`],
 		["Answer", `up to ${maxTokens.toLocaleString("en-US")} tokens`],
 		["Reads", live.images ? "text and images" : "text"],
 		["Reasoning", levels.length === 0 ? "no" : sent ? levels.join(", ") : "always, as the model decides"],

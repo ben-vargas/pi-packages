@@ -1,22 +1,19 @@
 /** `/ollama-cloud-usage`: what is left of the plan, and what was used in the last seven days. */
 
 import type { ExtensionAPI, Theme } from "@earendil-works/pi-coding-agent";
-import { matchesKey, Text } from "@earendil-works/pi-tui";
+import { matchesKey } from "@earendil-works/pi-tui";
 import { API_KEY_VARIABLE, PROVIDER } from "../provider.ts";
 import { OllamaCloudHttpError } from "../shared/http.ts";
-import {
-	fetchBalance,
-	fetchUsage,
-	type OllamaCloudBalance,
-	type OllamaCloudUsage,
-	type UsedAmount,
-} from "../shared/usage.ts";
+import type { OllamaCloudBalance, OllamaCloudUsage, UsedAmount } from "../shared/usage.ts";
+import { type Reading, UsageReader } from "../shared/usage-reader.ts";
 import { tokens } from "./models.ts";
-import { showPanel } from "./overlay.ts";
+import { PANEL_ROWS, ScrollLines, showPanel } from "./overlay.ts";
 
 const BAR = 30;
 
 export function registerUsageCommand(pi: ExtensionAPI): void {
+	// Kept between two uses of the command, so opening it again soon asks Ollama nothing.
+	let reader: { readonly key: string; readonly usage: UsageReader } | undefined;
 	pi.registerCommand("ollama-cloud-usage", {
 		description: "Show what is left of your Ollama Cloud plan, and what you used",
 		handler: async (_args, ctx) => {
@@ -26,27 +23,34 @@ export function registerUsageCommand(pi: ExtensionAPI): void {
 				ctx.ui.notify(`No API key for Ollama Cloud. Run /login ${PROVIDER}, or set ${API_KEY_VARIABLE}`, "error");
 				return;
 			}
-			ctx.ui.notify("Reading your Ollama Cloud usage…", "info");
-			const [balance, usage] = await Promise.allSettled([fetchBalance(key), fetchUsage(key)]);
-			if (balance.status === "rejected") {
-				ctx.ui.notify(problemOf(balance.reason), "error");
+			if (reader?.key !== key) reader = { key, usage: new UsageReader(key) };
+			const { usage: read } = reader;
+			const [balance, usage] = await Promise.all([read.balance(), read.usage()]);
+			if (balance.value === undefined) {
+				ctx.ui.notify(problemOf(balance), "error");
 				return;
 			}
-			await showPanel(ctx, 90, (_tui, theme, done) => {
+			const left = balance.value;
+			await showPanel(ctx, 90, (tui, theme, done) => {
+				const warn = (text: string) => theme.fg("warning", text);
 				const lines = [
-					...balanceLines(balance.value, theme),
+					...balanceLines(left, theme),
+					...(balance.problem === undefined
+						? []
+						: ["", warn(`This is from ${timeOf(balance.at)}. ${problemOf(balance)}`)]),
 					"",
-					...(usage.status === "fulfilled"
-						? usageLines(usage.value, theme)
-						: [theme.fg("warning", `Usage by model: ${problemOf(usage.reason)}`)]),
+					...(usage.value === undefined ? [] : usageLines(usage.value, theme)),
+					...(usage.problem === undefined ? [] : [warn(`Usage by model: ${problemOf(usage)}`)]),
 				];
+				const text = new ScrollLines(lines, () => tui.terminal.rows - PANEL_ROWS);
 				return {
 					title: "Ollama Cloud usage",
-					subtitle: "Reading this doesn't use any of your plan",
-					hint: "Esc / Enter to close",
-					body: [new Text(lines.join("\n"), 1, 1)],
+					subtitle: `As of ${timeOf(balance.at)} · reading this doesn't use any of your plan`,
+					hint: () => (text.scrolls() ? "↑↓ scroll · Esc / Enter to close" : "Esc / Enter to close"),
+					body: [text],
 					onInput: (data) => {
 						if (matchesKey(data, "escape") || matchesKey(data, "enter") || matchesKey(data, "ctrl+c")) done();
+						else text.handleInput(data);
 					},
 				};
 			});
@@ -54,8 +58,12 @@ export function registerUsageCommand(pi: ExtensionAPI): void {
 	});
 }
 
-/** Why usage couldn't be read, and what to do. */
-export function problemOf(error: unknown): string {
+function timeOf(at: number | undefined): string {
+	return new Date(at ?? Date.now()).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+}
+
+/** Why a read failed, and what to do. */
+export function problemOf({ problem: error, nextAt }: Pick<Reading<unknown>, "problem" | "nextAt">): string {
 	if (!(error instanceof OllamaCloudHttpError)) {
 		return error instanceof Error && error.name !== "TimeoutError"
 			? error.message
@@ -67,7 +75,7 @@ export function problemOf(error: unknown): string {
 		case 403:
 			return "Ollama Cloud refused your account. See https://ollama.com/settings";
 		case 429:
-			return `Ollama allows this 10 times a minute, for all your apps together. Try again in ${error.retryAfter ?? 60} seconds`;
+			return `Ollama allows this 10 times a minute, for all your apps together. Try again in ${Math.max(1, Math.ceil((nextAt - Date.now()) / 1000))} seconds`;
 		default:
 			return "Ollama Cloud can't say right now. Try again later";
 	}

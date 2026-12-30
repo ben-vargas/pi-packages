@@ -73,10 +73,12 @@ async function readPrices(names: ReadonlySet<string>): Promise<Record<string, Ol
 		// "deepseek-v4.1-flash (Off-Peak)" is no name of ours, and so is left out.
 		if (!names.has(name)) continue;
 		if (Object.hasOwn(found, name)) throw new Error(`The pricing page has ${name} twice`);
-		const [input, cached, output] = amounts.map((amount) =>
-			/^\$\d+(\.\d+)?$/.test(amount) ? Number(amount.slice(1)) : undefined,
-		);
-		if (input === undefined || output === undefined) throw new Error(`The price of ${name} can't be read: ${amounts}`);
+		if (amounts.length !== 3 || !amounts.every((amount) => /^(\$\d+(\.\d+)?|[–-])$/.test(amount))) {
+			throw new Error(`The price of ${name} can't be read: ${amounts.join(", ")}`);
+		}
+		// A dash: no such price.
+		const [input, cached, output] = amounts.map((amount) => (amount.startsWith("$") ? Number(amount.slice(1)) : undefined));
+		if (input === undefined || output === undefined) throw new Error(`The pricing page has no price for ${name}`);
 		found[name] = { input, output, cacheRead: cached ?? input };
 	}
 	return Object.fromEntries(Object.entries(found).sort(([a], [b]) => a.localeCompare(b)));

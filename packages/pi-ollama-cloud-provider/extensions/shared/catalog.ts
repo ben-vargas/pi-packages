@@ -89,9 +89,10 @@ export type OllamaCloudCompat = typeof OLLAMA_CLOUD_COMPAT & {
 
 /**
  * Reads every chat model that can use tools. A model listed but gone (404, 410) is left out. Anything else that fails
- * fails the whole read, so a list is never saved with models missing by accident.
+ * fails the whole read, so a list is never saved with models missing by accident. A model whose context size Ollama
+ * doesn't say is as it was in `previous`, the list so far; a new one is left out, so it can't hold up all the others.
  */
-export async function fetchLiveModels(signal: AbortSignal): Promise<LiveModel[]> {
+export async function fetchLiveModels(signal: AbortSignal, previous: readonly LiveModel[] = []): Promise<LiveModel[]> {
 	const listed = await requestOllamaCloud("/api/tags", { signal });
 	if (!isRecord(listed) || !Array.isArray(listed.models)) throw new Error("Ollama Cloud's model list couldn't be read");
 	const ids: string[] = [];
@@ -101,7 +102,7 @@ export async function fetchLiveModels(signal: AbortSignal): Promise<LiveModel[]>
 		if (Array.isArray(row.capabilities) && !chatsWithTools(row.capabilities)) continue;
 		if (!ids.includes(row.name)) ids.push(row.name);
 	}
-	const found = new Map<string, LiveModel>();
+	const found = new Map<string, LiveModel | undefined>();
 	// The first failure ends the other requests: the list is lost anyway.
 	const failed = new AbortController();
 	const all = AbortSignal.any([signal, failed.signal]);
@@ -109,16 +110,20 @@ export async function fetchLiveModels(signal: AbortSignal): Promise<LiveModel[]>
 	const worker = async () => {
 		while (next < ids.length) {
 			const id = ids[next++] as string;
-			let details: unknown;
 			try {
-				details = await requestOllamaCloud("/api/show", { body: { model: id }, signal: all });
+				const details = await requestOllamaCloud("/api/show", { body: { model: id }, signal: all });
+				const model = liveModel(id, details);
+				if (model === "no-context")
+					found.set(
+						id,
+						previous.find((one) => one.id === id),
+					);
+				else found.set(id, model);
 			} catch (error) {
 				if (error instanceof OllamaCloudHttpError && (error.status === 404 || error.status === 410)) continue;
 				failed.abort();
 				throw error;
 			}
-			const model = liveModel(id, details);
-			if (model !== undefined) found.set(id, model);
 		}
 	};
 	const settled = await Promise.allSettled(Array.from({ length: Math.min(DETAILS_AT_ONCE, ids.length) }, worker));
@@ -127,18 +132,22 @@ export async function fetchLiveModels(signal: AbortSignal): Promise<LiveModel[]>
 	const reasons = settled.flatMap((one) => (one.status === "rejected" ? [one.reason as unknown] : []));
 	const reason = reasons.find((one) => !(one instanceof Error && one.name === "AbortError")) ?? reasons[0];
 	if (reason !== undefined) throw reason;
-	if (found.size === 0) throw new Error("Ollama Cloud listed no model Pi can use");
-	return ids.flatMap((id) => found.get(id) ?? []).sort((a, b) => a.id.localeCompare(b.id));
+	const models = ids.flatMap((id) => found.get(id) ?? []);
+	if (models.length === 0) throw new Error("Ollama Cloud listed no model Pi can use");
+	return models.sort((a, b) => a.id.localeCompare(b.id));
 }
 
-/** The chat model `id` as `/api/show` describes it in `details`; `undefined` for one Pi can't use. */
-export function liveModel(id: string, details: unknown): LiveModel | undefined {
+/**
+ * The chat model `id` as `/api/show` describes it in `details`; `undefined` for one that can't chat with tools,
+ * `no-context` for one that can but doesn't say how much it reads.
+ */
+export function liveModel(id: string, details: unknown): LiveModel | "no-context" | undefined {
 	if (!isRecord(details) || !Array.isArray(details.capabilities)) {
 		throw new Error("Ollama Cloud's model details couldn't be read");
 	}
 	if (!chatsWithTools(details.capabilities)) return undefined;
 	const contextWindow = contextOf(details.model_info);
-	if (contextWindow === undefined) return undefined;
+	if (contextWindow === undefined) return "no-context";
 	const values = isRecord(details.thinking) ? details.thinking.values : undefined;
 	const thinking = Array.isArray(values)
 		? values.filter((value): value is string | boolean => typeof value === "string" || typeof value === "boolean")
@@ -150,8 +159,13 @@ export function liveModel(id: string, details: unknown): LiveModel | undefined {
 		images: details.capabilities.includes("vision"),
 		reasons: details.capabilities.includes("thinking"),
 		...(thinking === undefined || thinking.length === 0 ? {} : { thinking }),
-		...(typeof retiresOn === "string" && Number.isFinite(Date.parse(retiresOn)) ? { retiresOn } : {}),
+		...(isDate(retiresOn) ? { retiresOn } : {}),
 	};
+}
+
+/** Whether `value` is a time as Ollama writes one: its day is read from its start. */
+export function isDate(value: unknown): value is string {
+	return typeof value === "string" && /^\d{4}-\d{2}-\d{2}(T|$)/.test(value) && Number.isFinite(Date.parse(value));
 }
 
 function chatsWithTools(capabilities: readonly unknown[]): boolean {
@@ -184,23 +198,26 @@ export function modelOf(live: LiveModel, facts: OllamaCloudFacts = FACTS): Ollam
 		input: live.images ? ["text", "image"] : ["text"],
 		cost: { input, output, cacheRead, cacheWrite: 0 },
 		contextWindow: live.contextWindow,
-		maxTokens: Math.min(known(facts.maxTokens, live.id) ?? UNKNOWN_MAX_TOKENS, live.contextWindow),
+		maxTokens: Math.min(known(facts.maxTokens, live.id, facts) ?? UNKNOWN_MAX_TOKENS, live.contextWindow),
 		compat: { ...OLLAMA_CLOUD_COMPAT, supportsReasoningEffort: sent },
 	};
 }
 
 /** What model `id` costs; `undefined` where Ollama's pricing page didn't say when the facts were made. */
 export function priceOf(id: string, facts: OllamaCloudFacts = FACTS): OllamaCloudPrice | undefined {
-	return known(facts.prices, id);
+	return known(facts.prices, id, facts);
 }
 
 /**
- * What `table` has for `id`, or for its family: `deepseek-v4.1-flash` for a dated `deepseek-v4.1-flash:1214`. Only a
- * family the table names itself: one tag's entry never stands for another's (`gpt-oss:20b` and `gpt-oss:120b`).
+ * What `table` has for `id`, or for its family: `deepseek-v4.1-flash` for a dated `deepseek-v4.1-flash:1214`, `gemma4` for
+ * a `gemma4:31b` priced by that name. A tag that is no date is another model than the family's own (`glm-5.4:lite`), and
+ * one tag's entry never stands for another's (`gpt-oss:20b` and `gpt-oss:120b`).
  */
-function known<T>(table: Readonly<Record<string, T>>, id: string): T | undefined {
-	for (const name of [id, id.replace(/:.*/, "")]) if (Object.hasOwn(table, name)) return table[name];
-	return undefined;
+function known<T>(table: Readonly<Record<string, T>>, id: string, facts: OllamaCloudFacts): T | undefined {
+	if (Object.hasOwn(table, id)) return table[id];
+	const [family = "", tag = ""] = id.split(":");
+	const same = /^\d{4,8}$/.test(tag) || !Object.hasOwn(facts.maxTokens, family);
+	return same && Object.hasOwn(table, family) ? table[family] : undefined;
 }
 
 const LEVELS = ["minimal", "low", "medium", "high", "xhigh", "max"] as const;
@@ -237,9 +254,8 @@ export function reasoningOf(live: Pick<LiveModel, "id" | "reasons" | "thinking">
 
 /** When a model retires, as people read it: "retires Jan 7", "retired"; `undefined` for one that doesn't. */
 export function retirementNotice(retiresOn: string | undefined, now = Date.now()): string | undefined {
-	if (retiresOn === undefined) return undefined;
+	if (!isDate(retiresOn)) return undefined;
 	const at = Date.parse(retiresOn);
-	if (!Number.isFinite(at)) return undefined;
 	if (at <= now) return "retired";
 	// The day as Ollama wrote it, whatever the reader's time zone.
 	const [year, month, day] = retiresOn.slice(0, 10).split("-").map(Number) as [number, number, number];
