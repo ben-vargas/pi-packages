@@ -155,7 +155,7 @@ function saved(): Record<string, unknown> {
 
 function savedChoice(): boolean {
 	try {
-		return saved().webTools === true;
+		return saved().webSearch === true;
 	} catch {
 		return false;
 	}
@@ -164,7 +164,7 @@ function savedChoice(): boolean {
 /** Saves the choice beside whatever else is there; a file that can't be read is left as it is. */
 function saveChoice(on: boolean): void {
 	const file = configFile();
-	const settings = { ...saved(), webTools: on };
+	const settings = { ...saved(), webSearch: on };
 	mkdirSync(dirname(file), { recursive: true });
 	const next = `${file}.${process.pid}.tmp`;
 	writeFileSync(next, `${JSON.stringify(settings, null, 2)}\n`);

@@ -148,7 +148,17 @@ Ollama's API can also search the web and read web pages, PDFs included. This pac
 - **What you search for goes to Ollama,** as do the addresses of pages. Ollama reads the pages from its own servers, so it can't reach pages on your network or behind a login.
 - **Long results are shortened.** A search gives the start of each result, and long pages come in parts, so they don't fill up the conversation.
 
-In Pi Roam, the switch applies wherever the provider does. Only people who can manage the provider can change it.
+**In the Pi CLI,** `/ollama-cloud-web-search on` or `off` saves your choice in `~/.pi/agent/extensions/pi-ollama-cloud-provider.json`. You can also create or edit that file yourself:
+
+```json
+{
+  "webSearch": true
+}
+```
+
+Pi reads it when it starts, or when you run `/reload`. Without the file, web search is off.
+
+**In Pi Roam,** the switch applies wherever the provider does. Only people who can manage the provider can change it. The file above has no effect there.
 
 ### Reasoning
 

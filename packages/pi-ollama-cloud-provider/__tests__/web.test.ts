@@ -189,7 +189,7 @@ describe("/ollama-cloud-web-search", () => {
 		expect(first.said.at(-1)?.[1]).toContain("is off");
 		await first.run("on");
 		expect(first.active()).toEqual(both);
-		expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ webTools: true });
+		expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ webSearch: true });
 
 		const next = start();
 		expect(next.active()).toEqual(both);
@@ -226,7 +226,7 @@ describe("/ollama-cloud-web-search", () => {
 	it("keeps what else is in its file, and leaves one it can't read alone", async () => {
 		write('{ "other": 1 }');
 		await start().run("on");
-		expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ other: 1, webTools: true });
+		expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ other: 1, webSearch: true });
 		write("{ broken");
 		const pi = start();
 		expect(pi.tools.size).toBe(0);
