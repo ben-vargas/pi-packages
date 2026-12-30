@@ -16,7 +16,7 @@ On the Plugins page, choose **Add plugin** and enter:
 git:github.com/ben-vargas/pi-packages@main
 ```
 
-Your Mac needs Git and npm installed. This follows the whole repository, so Pi Roam may offer an update when something other than this plugin changed.
+Your Mac needs Git and npm installed. This installs every Pi Roam plugin in the repository, including ones added by later updates, and Pi Roam may offer an update when something other than this plugin changed. You can switch off the ones you don't want on the Plugins page. To get only this plugin, install it from npm as below.
 
 ### Any app, from npm
 

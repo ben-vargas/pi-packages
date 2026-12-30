@@ -25,7 +25,7 @@ Local package testing:
 ## Pi Roam Plugins
 One package can serve both the Pi CLI and Pi Roam. In its `package.json`, `pi` lists what the CLI loads and `chord.plugins` lists the plugin's folder, `roam`. Each host ignores the other's list. `packages/pi-synthetic-provider` is the example:
 - `extensions/`: the Pi extension. `extensions/shared/` is the code both hosts use. It imports nothing, so it runs in either.
-- `roam/`: the Pi Roam plugin, with its own `README.md` and `CHANGELOG.md`, which Pi Roam shows. The root `chord.plugins` finds it for git installs.
+- `roam/`: the Pi Roam plugin, with its own `README.md` and `CHANGELOG.md`, which Pi Roam shows. The root `chord.plugins` lists it for git installs.
 - `roam-tests/`: the plugin's tests, outside `roam/` because Pi Roam's page test runner takes a plugin's folder for all of it.
 
 `npm run typecheck` and `npm run lint` cover both. Pi Roam itself needs Node 26.15.1 or newer, so with that Node also run:
@@ -34,6 +34,8 @@ One package can serve both the Pi CLI and Pi Roam. In its `package.json`, `pi` l
 - `npm run test:roam:page`: page tests, in Chrome or Chromium.
 
 Rules:
+- Add a plugin's `roam` folder to the root `chord.plugins` only when it is ready for people. Everyone who installed the Git source gets each listed plugin from `main` with their next update, whether or not it is on npm. Also add it to the table in `README.md`.
+- Set `"default": "off"` in `roam/plugin.json` for a plugin that is experimental or that most people won't want. Others start switched on.
 - Keep every `@earendil-works/*` entry in `devDependencies` at the same exact version, and update them together: Pi's in the root, `@earendil-works/pi-roam` in the package with the plugin. In the root it would be downloaded by Pi 0.84's git installs. Mixed versions install several copies of Pi's schema package, and Pi Roam's tests then fail with `expected a schema`.
 - `roam/plugin.json` and `package.json` carry the same version. A release adds an entry to both changelogs.
 - When a change to `extensions/shared/` gives models other values or fields, raise `LIST_FORMAT` in `roam/models.ts`, so saved lists are fetched again.

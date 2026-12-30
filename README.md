@@ -36,13 +36,25 @@ These packages also work in Pi Roam, where they install as plugins:
 |---------|------------|
 | [@benvargas/pi-synthetic-provider](./packages/pi-synthetic-provider/roam/) | [Synthetic](https://synthetic.new) as a model provider, with a live, refreshable model list |
 
+### Install all of them
+
 In the Pi Roam Mac app, choose **Add plugin** on the Plugins page and enter:
 
 ```text
 git:github.com/ben-vargas/pi-packages@main
 ```
 
-This needs Git and npm on your Mac. The desktop apps can't install `npm:` sources yet ([earendil-works/pi#13504](https://github.com/earendil-works/pi/issues/13504)). The package's Pi Roam README has the other ways to install it.
+This needs Git and npm on your Mac. It installs every plugin in the table, and an update can add new ones, which usually start switched on. Switch off any you don't want on the Plugins page: Pi Roam doesn't load them, and they stay off through updates.
+
+### Install just one
+
+Pi Roam can't install part of a Git repository, and its desktop apps can't install `npm:` sources yet ([earendil-works/pi#13504](https://github.com/earendil-works/pi/issues/13504)). Until they can, install the package with your own npm:
+
+```bash
+npm install --prefix ~/pi-plugins --omit=peer @benvargas/<package-name>
+```
+
+Then choose **Add plugin** and enter its folder, `~/pi-plugins/node_modules/@benvargas/<package-name>`. Each package's Pi Roam README covers updating it and other ways to install.
 
 ## Install All
 
