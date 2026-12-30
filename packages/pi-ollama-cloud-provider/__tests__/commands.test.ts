@@ -147,7 +147,8 @@ describe("/ollama-cloud-models", () => {
 	it.each([
 		[80, 24],
 		[80, 20],
-		[160, 50],
+		[100, 40],
+		[160, 60],
 	])("fits a terminal of %d by %d, with its hint and the whole of a retiring model's row", async (columns, rows) => {
 		const pi = models();
 		Object.assign(pi.terminal, { columns, rows });
@@ -241,6 +242,16 @@ describe("/ollama-cloud-usage", () => {
 		expect(pi.text()).toContain("model-9");
 		for (let at = 0; at < 30; at++) pi.press("\x1b[A");
 		expect(pi.text()).toContain("Session");
+	});
+
+	it.each([20, 24, 40, 80])("keeps within a terminal of %d rows, however much there is", async (rows) => {
+		const groups = Array.from({ length: 90 }, (_, at) => ({ model: `model-${at}`, request_count: 1 }));
+		fakeOllama({}, { "/api/balance": balance, [USED]: { totals: { request_count: 90, groups } } });
+		const pi = usage();
+		pi.terminal.rows = rows;
+		await pi.call();
+		expect(pi.text().split("\n").length).toBeLessThanOrEqual(Math.floor(rows * 0.92));
+		expect(pi.text(30)).toContain("…");
 	});
 
 	it("says what to do without a key, with a wrong one, and after too many reads", async () => {

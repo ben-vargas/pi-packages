@@ -4,7 +4,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { type SelectItem, SelectList, Spacer, Text } from "@earendil-works/pi-tui";
 import { type OllamaCloudProvider, PROVIDER } from "../provider.ts";
 import { type LiveModel, modelOf, priceOf, reasoningOf, retirementNotice } from "../shared/catalog.ts";
-import { PANEL_ROWS, showPanel } from "./overlay.ts";
+import { bodyRows, showPanel } from "./overlay.ts";
 
 const NO_KEY = `Add an API key with /login ${PROVIDER}`;
 
@@ -47,8 +47,8 @@ export function registerModelsCommand(pi: ExtensionAPI, provider: OllamaCloudPro
 			await showPanel(ctx, 120, (tui, theme, done) => {
 				const list = new SelectList(
 					items,
-					// What the details, a row of scrolling and one of trouble leave.
-					Math.max(2, Math.min(items.length, tui.terminal.rows - PANEL_ROWS - 10)),
+					// What the details (7), a blank row, one of scrolling and one of trouble leave.
+					Math.max(2, Math.min(items.length, bodyRows(tui.terminal.rows) - 10)),
 					{
 						selectedPrefix: (text) => theme.fg("accent", text),
 						selectedText: (text) => theme.fg("accent", text),

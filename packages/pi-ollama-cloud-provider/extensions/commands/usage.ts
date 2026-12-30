@@ -7,7 +7,7 @@ import { OllamaCloudHttpError } from "../shared/http.ts";
 import type { OllamaCloudBalance, OllamaCloudUsage, UsedAmount } from "../shared/usage.ts";
 import { type Reading, UsageReader } from "../shared/usage-reader.ts";
 import { tokens } from "./models.ts";
-import { PANEL_ROWS, ScrollLines, showPanel } from "./overlay.ts";
+import { bodyRows, ScrollLines, showPanel } from "./overlay.ts";
 
 const BAR = 30;
 
@@ -45,7 +45,7 @@ export function registerUsageCommand(pi: ExtensionAPI): void {
 					...(usage.value === undefined ? [] : usageLines(usage.value, theme)),
 					...(usage.problem === undefined ? [] : [warn(`Usage by model: ${problemOf(usage)}`)]),
 				];
-				const text = new ScrollLines(lines, () => tui.terminal.rows - PANEL_ROWS);
+				const text = new ScrollLines(lines, () => bodyRows(tui.terminal.rows));
 				return {
 					title: "Ollama Cloud usage",
 					subtitle: `As of ${timeOf(balance.at)} · reading this doesn't use any of your plan`,

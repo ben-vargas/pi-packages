@@ -1,7 +1,16 @@
 /** The panel both commands show their answer in. */
 
 import { DynamicBorder, type ExtensionCommandContext, type Theme } from "@earendil-works/pi-coding-agent";
-import { Box, type Component, Container, matchesKey, Text, type TUI, wrapTextWithAnsi } from "@earendil-works/pi-tui";
+import {
+	Box,
+	type Component,
+	Container,
+	matchesKey,
+	Text,
+	type TUI,
+	truncateToWidth,
+	wrapTextWithAnsi,
+} from "@earendil-works/pi-tui";
 
 export interface Panel {
 	readonly title: string;
@@ -12,8 +21,16 @@ export interface Panel {
 	readonly onInput: (data: string) => void;
 }
 
-/** The rows a panel takes beside its body: its borders, title, subtitle and hint, and the room around it. */
-export const PANEL_ROWS = 10;
+/** The rows a panel takes beside its body: its four lines, title, subtitle and hint. */
+const FRAME_ROWS = 7;
+
+/** How much of the terminal's height a panel gets. */
+const HEIGHT_PERCENT = 92;
+
+/** The rows a panel's body can have in a terminal of `rows`. */
+export function bodyRows(rows: number): number {
+	return Math.min(Math.floor((rows * HEIGHT_PERCENT) / 100), rows - 2) - FRAME_ROWS;
+}
 
 /** Text, a long line wrapped, as many rows as `rows` allows; the arrow and page keys move it. */
 export class ScrollLines implements Component {
@@ -75,7 +92,10 @@ export function showPanel(
 			container.addChild(line("muted"));
 			for (const part of body) container.addChild(part);
 			container.addChild(line("muted"));
-			container.addChild({ render: () => [theme.fg("dim", ` ${hint()}`)], invalidate: () => {} });
+			container.addChild({
+				render: (width) => [theme.fg("dim", truncateToWidth(` ${hint()}`, width, "…"))],
+				invalidate: () => {},
+			});
 			container.addChild(line("accent"));
 			const panel = new Box(0, 0, (text: string) => theme.bg("customMessageBg", text));
 			panel.addChild(container);
@@ -91,7 +111,7 @@ export function showPanel(
 		{
 			overlay: true,
 			// No wider than the terminal: Pi sees to it, also as the terminal changes.
-			overlayOptions: { width: maxWidth, maxHeight: "92%", anchor: "center", margin: 1 },
+			overlayOptions: { width: maxWidth, maxHeight: `${HEIGHT_PERCENT}%`, anchor: "center", margin: 1 },
 		},
 	);
 }
