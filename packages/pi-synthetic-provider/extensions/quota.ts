@@ -4,7 +4,7 @@
 
 import { SYNTHETIC_COMMAND_FETCH_TIMEOUT_MS, SYNTHETIC_QUOTAS_ENDPOINT } from "./config.js";
 import { fetchJsonWithTimeout } from "./http.js";
-import { hasVisibleQuotaBucket } from "./shared/quota.js";
+import { getWeeklyLimit, hasVisibleQuotaBucket } from "./shared/quota.js";
 import type { SyntheticQuotaResponse } from "./types.js";
 
 export {
@@ -95,7 +95,8 @@ export function getUsageColor(percent: number): "success" | "warning" | "error" 
  */
 export function getQuotaSystemLabel(quota: SyntheticQuotaResponse): string {
 	// The current plans: whatever older limits the answer still holds, the weekly credits are the ones in effect.
-	if (quota.planWeeklyLimit) return "Weekly credits";
+	const weekly = getWeeklyLimit(quota);
+	if (weekly && weekly === quota.planWeeklyLimit) return "Weekly credits";
 
 	const hasLegacyBuckets = [
 		quota.subscription,

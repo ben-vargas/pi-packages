@@ -76,7 +76,13 @@ it("tells an account without limits from an answer that isn't a quota", () => {
 	const off = { limit: 0, requests: 0, renewsAt: AT };
 	assert.deepEqual(quotaLimits({ subscription: off, search: { hourly: off }, freeToolCalls: null }), []);
 	assert.deepEqual(quotaLimits({}), []);
-	for (const answer of [{ message: "oops" }, { planWeeklyLimit: "98%" }, { rollingFiveHourLimit: { max: 600 } }]) {
+	for (const answer of [
+		{ search: { hourly: { limit: "oops", requests: 0 } } },
+		{ subscription: "500" },
+		{ message: "oops" },
+		{ planWeeklyLimit: "98%" },
+		{ rollingFiveHourLimit: { max: 600 } },
+	]) {
 		assert.equal(quotaLimits(answer), undefined);
 	}
 });

@@ -6,10 +6,8 @@ import { type EpochMs, epochOf, NO_TIME } from "@earendil-works/pi-roam/v1";
 import {
 	getToolCallBucket,
 	getWeeklyLimit,
-	hasVisibleQuotaBucket,
 	type QuotaBucket,
 	type SyntheticQuotaResponse,
-	shouldDisplaySubscriptionQuota,
 } from "../extensions/shared/quota.ts";
 import type { QuotaLimit } from "./quota.ts";
 
@@ -36,11 +34,11 @@ export function quotaLimits(answer: unknown): QuotaLimit[] | undefined {
 	let malformed = false;
 	const limits: QuotaLimit[] = [];
 	/** Adds the limit `made` of a field that says it has one; without numbers it is malformed. */
-	const add = (field: unknown, made: () => QuotaLimit | undefined) => {
+	const add = (field: unknown, made: () => QuotaLimit | "off" | undefined) => {
 		if (!field) return;
 		const limit = made();
 		if (limit === undefined) malformed = true;
-		else limits.push(limit);
+		else if (limit !== "off") limits.push(limit);
 	};
 	const weekly = getWeeklyLimit(quota);
 	add(quota.planWeeklyLimit || quota.weeklyTokenLimit, () => {
@@ -66,17 +64,23 @@ export function quotaLimits(answer: unknown): QuotaLimit[] | undefined {
 			limited: rolling.limited === true,
 		};
 	});
-	if (shouldDisplaySubscriptionQuota(quota)) add(quota.subscription, () => countOf("subscription", quota.subscription));
-	const search = quota.search?.hourly;
-	if (hasVisibleQuotaBucket(search)) add(search, () => countOf("search", search));
-	const tools = getToolCallBucket(quota);
-	add(tools, () => countOf("tools", tools));
+	/** Adds a bucket of requests; one of nothing is switched off. */
+	const addBucket = (of: "subscription" | "search" | "tools", bucket: QuotaBucket | null | undefined) =>
+		add(bucket, () => countOf(of, bucket));
+	// The subscription bucket counts only without a newer limit, malformed or not.
+	if (!quota.planWeeklyLimit && !quota.weeklyTokenLimit && !rolling) addBucket("subscription", quota.subscription);
+	addBucket("search", quota.search?.hourly);
+	addBucket("tools", getToolCallBucket(quota) ?? quota.freeToolCalls ?? quota.toolCallDiscounts);
 	return limits.length === 0 && malformed ? undefined : limits;
 }
 
-/** `bucket` as a limit; none without its numbers. */
-function countOf(of: "subscription" | "search" | "tools", bucket: QuotaBucket | undefined): QuotaLimit | undefined {
+/** `bucket` as a limit; `off` for one switched off, `undefined` without its numbers. */
+function countOf(
+	of: "subscription" | "search" | "tools",
+	bucket: QuotaBucket | null | undefined,
+): QuotaLimit | "off" | undefined {
 	if (!bucket || !isCount(bucket.limit) || !isCount(bucket.requests)) return undefined;
+	if (bucket.limit === 0 && bucket.requests === 0) return "off";
 	const left = Math.max(0, bucket.limit - bucket.requests);
 	return { kind: "count", of, left, limit: bucket.limit, at: timeOf(bucket.renewsAt), limited: left === 0 };
 }

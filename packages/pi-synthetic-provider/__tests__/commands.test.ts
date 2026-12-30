@@ -879,6 +879,7 @@ describe("/synthetic-quota command", () => {
 			} as unknown as Response);
 			const { customFn } = createCapturingCustomMock();
 			await getHandler(mockPi, "synthetic-quota")("", createMockCtx({}, customFn));
+			expect(createdTexts.join("\n").includes("  Weekly credits")).toBe(shown === "Weekly Credits");
 			const sections = createdTexts.filter((text) => text.includes("🗓")).join("\n");
 			expect(sections).toContain(shown);
 			expect(sections).not.toContain(hidden);
