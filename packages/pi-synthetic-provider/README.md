@@ -1,78 +1,124 @@
 # @benvargas/pi-synthetic-provider
 
-[Synthetic](https://synthetic.new) model provider for [pi](https://github.com/badlogic/pi-mono), the AI coding agent, and for Pi Roam.
+Use [Synthetic](https://synthetic.new) models in [Pi](https://github.com/earendil-works/pi) and [Pi Roam](https://pi.dev/roam). One package works in both: as an extension in the Pi CLI, and as a plugin in Pi Roam.
 
-This page covers the Pi CLI. For Pi Roam, see [the plugin's README](https://github.com/ben-vargas/pi-packages/tree/main/packages/pi-synthetic-provider/roam#readme).
+- [Pi CLI](#pi-cli): install, add your key, use
+- [Pi Roam](#pi-roam): install, add your key, use
+
+You install it separately in each app, and they share no settings or keys. Both need an API key from [synthetic.new](https://synthetic.new).
 
 ## Features
 
-- **Dynamic model discovery** -- models fetched live from the Synthetic API at each session start
-- **OpenAI Completions API** -- reuses pi's built-in streaming, no custom implementation
-- **Tool calling** -- full support via OpenAI-compatible tool use
-- **Vision support** -- image input for models that support it (e.g., Kimi K3.1 Pro)
-- **Reasoning support** -- extended thinking for reasoning-capable models
-- **Cost tracking** -- accurate per-token pricing parsed from the API
-- **Graceful degradation** -- Pi restores the last successful catalog when discovery fails
+- **Live model list** with prices, token limits and reasoning levels
+- **Tool calling**, and **image input** for models that support it
+- **Reasoning levels** for models that support them
+- **Works through outages**: keeps the last good model list when Synthetic's can't be fetched
 
-## Installation
+| | Pi CLI | Pi Roam |
+|---|---|---|
+| Needs | Pi 0.84.0 or later | Pi Roam 1.12 or a later 1.x version |
+| Refreshes models | At session start | Every four hours while in use, or when you choose **Refresh models** |
+| Quota | `/synthetic-quota` | Not shown yet |
+
+## Pi CLI
+
+### Install
 
 ```bash
 pi install npm:@benvargas/pi-synthetic-provider
 ```
 
-Or try without installing:
+Or try it without installing:
 
 ```bash
 pi -e npm:@benvargas/pi-synthetic-provider
 ```
 
-## Setup
+### Add your API key
 
-### Option 1: Environment Variable
+In Pi, run `/login synthetic` and enter your key. Pi saves it in `~/.pi/agent/auth.json`.
+
+You can also set an environment variable:
 
 ```bash
 export SYNTHETIC_API_KEY="syn_your_key_here"
-pi
 ```
 
-### Option 2: Auth Storage (persistent)
+Or pass `--api-key` for a single run. If you use more than one, `--api-key` comes first, then the saved key, then the environment variable.
 
-Add to `~/.pi/agent/auth.json`:
+### Use
 
-```json
-{
-  "synthetic": {
-    "type": "api_key",
-    "key": "syn_your_key_here"
-  }
-}
-```
-
-### Option 3: Runtime CLI Flag
+In Pi, run `/model` and pick a Synthetic model. Or choose one as you start:
 
 ```bash
-pi --model synthetic/hf:moonshotai/Kimi-K3.1-Pro --api-key syn_your_key_here
-```
-
-## Usage
-
-```bash
-# Interactive model selection
-pi /model
-
-# Direct model selection
 pi --model synthetic/hf:moonshotai/Kimi-K3.1-Pro
-
-# Or use provider + model flags separately
-pi --provider synthetic --model hf:moonshotai/Kimi-K3.1-Pro
 ```
 
-### Extension Command
+The extension adds two commands:
 
-- `/synthetic-models` -- display all available models with pricing and capabilities
-- `/synthetic-quota` -- display current Synthetic API quota usage, including rolling five-hour, weekly token, and search limits when available
+- `/synthetic-models` shows every available model with its price and capabilities. Press Enter to switch to one.
+- `/synthetic-quota` shows your Synthetic usage: the rolling five-hour, weekly token and search limits, when your account has them.
 
-## Available Models
+### Update or remove
+
+```bash
+pi update npm:@benvargas/pi-synthetic-provider
+pi remove npm:@benvargas/pi-synthetic-provider
+```
+
+See [Pi CLI details](#pi-cli-details) for how models are found when Synthetic can't be reached, and how reasoning levels work.
+
+## Pi Roam
+
+### Install
+
+**In the Mac app**, open the Plugins page, choose **Add plugin** and enter:
+
+```text
+git:github.com/ben-vargas/pi-packages@main
+```
+
+This needs Git and npm on your Mac. It installs every Pi Roam plugin in this repository, now and in later updates. You can switch off the ones you don't want on the Plugins page.
+
+**To install only this plugin**, use your own npm:
+
+```bash
+npm install --prefix ~/pi-plugins --omit=peer @benvargas/pi-synthetic-provider
+```
+
+Then choose **Add plugin** and enter `~/pi-plugins/node_modules/@benvargas/pi-synthetic-provider`.
+
+**If you run Pi Roam on your own Node, with npm**, it can install the package itself. The desktop apps [can't do this yet](https://github.com/earendil-works/pi/issues/13504).
+
+```bash
+pi-roam plugin install npm:@benvargas/pi-synthetic-provider
+```
+
+### Add your API key
+
+1. Open Settings for the place whose sessions should use Synthetic. **Global** covers every session.
+2. Choose **New here**, then **Model provider**, then **Synthetic**.
+3. Enter your API key and choose **Continue**, then **Make**.
+
+Synthetic doesn't check the key when it lists models. If the first message fails, open the provider's Settings and choose **Sign in again**.
+
+### Use
+
+Pick a Synthetic model in any session's model picker. To see the models, refresh the list or change the key, open the provider in Settings.
+
+Your key is encrypted in Pi's vault. It isn't shown to people or agents, and it's deleted with the provider.
+
+### Update or remove
+
+Pi Roam shows updates for a Git source on the Plugins page. If you installed with npm, run the same command with `@latest` after the package's name, then choose **Apply** on the Plugins page.
+
+To remove it, delete the Synthetic provider in Settings, then remove its source on the Plugins page.
+
+More detail is in the [plugin's own README](https://github.com/ben-vargas/pi-packages/tree/main/packages/pi-synthetic-provider/roam#readme).
+
+## Pi CLI details
+
+### How models are found
 
 Use `/synthetic-models` for the [live catalog](https://dev.synthetic.new/docs/api/models), including prices, token limits and supported reasoning levels. Pi registers always-on chat models that support tools.
 
@@ -91,30 +137,6 @@ Without a Synthetic API key, Pi’s model picker may warn that it could not refr
 Live `reasoning_parameters.efforts` determine the available thinking levels. When Synthetic omits efforts for a pinned model, the provider can reuse the saved levels for that exact ID. Explicitly disabled reasoning and empty or unrecognized effort lists suppress `reasoning_effort`.
 
 Synthetic can change the target of a `syn:*` or `infinite:*` alias. The provider uses a live alias’s advertised efforts or resolves them through its current target. Without a live target it omits `reasoning_effort`, even if Pi shows generic thinking levels.
-
-## API Key Priority
-
-When multiple sources are configured, pi checks in this order:
-
-1. CLI runtime flag (`--api-key`)
-2. Auth storage (`~/.pi/agent/auth.json`)
-3. OAuth credentials (if configured)
-4. Environment variable (`SYNTHETIC_API_KEY`)
-
-## Requirements
-
-- Pi 0.84.0 or later for native catalog persistence. CI checks the minimum version and the latest stable release.
-- A Synthetic API key from [synthetic.new](https://synthetic.new)
-
-## Notes
-
-- On newer Synthetic accounts, `/synthetic-quota` prefers the current rolling five-hour and weekly token limits over the legacy subscription bucket, while still showing search usage when present.
-
-## Uninstall
-
-```bash
-pi remove npm:@benvargas/pi-synthetic-provider
-```
 
 ## License
 
