@@ -105,6 +105,27 @@ it("opens from the + menu and the command menu on a desktop", { skip: BROWSER_SK
 	}
 });
 
+it("leads from a refused key to where the login is signed in to again", { skip: BROWSER_SKIP }, async () => {
+	const { page, browser, fresh } = await app(DESKTOP);
+	try {
+		synthetic.quota(KEY, () => 401);
+		await fresh();
+		await browser.click("button[aria-label='Add a view']");
+		const item = "[data-coding-add-item='benvargas.synthetic.quota']";
+		await browser.settled(item);
+		await browser.click(item);
+		// The login lives above the session, whose own Settings of it are read-only.
+		await browser.wait(shows(`${PANE} a[href*='/settings']`));
+		await shot(browser, "quota-refused");
+		await browser.click(`${PANE} a[href*='/settings']`);
+		await browser.wait(shows("[data-synthetic-sign-in-again]"));
+		assert.deepEqual(browser.errors, []);
+	} finally {
+		synthetic.quota(KEY, () => quotaAnswer());
+		await page.close(context);
+	}
+});
+
 it("opens from the + sheet on a phone", { skip: BROWSER_SKIP }, async () => {
 	const { page, browser, fresh } = await app(PHONE);
 	try {

@@ -115,7 +115,9 @@ export function registerSyntheticQuotaCommand(pi: ExtensionAPI): void {
 
 							const regenPercent = weekly.nextRegenPercent;
 							const regenText =
-								regenPercent !== undefined && Number.isFinite(regenPercent) ? ` (+${regenPercent}%)` : "";
+								regenPercent !== undefined && Number.isFinite(regenPercent) && regenPercent > 0
+									? ` (+${regenPercent}%)`
+									: "";
 							const hasRemaining = Number.isFinite(weekly.percentRemaining);
 							const percentRemaining = hasRemaining ? Math.max(0, Math.min(weekly.percentRemaining, 100)) : undefined;
 							const percentUsed = percentRemaining !== undefined ? 100 - percentRemaining : undefined;

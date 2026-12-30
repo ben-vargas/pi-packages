@@ -14,6 +14,7 @@ import {
 	useMessages,
 	useThings,
 } from "@earendil-works/pi-roam/v1/web";
+import { FromLabel } from "@earendil-works/pi-roam/v1/web/kit";
 import type { SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useMemo, useSyncExternalStore } from "react";
 import { SyntheticProvider, type SyntheticProviderId } from "./contract.ts";
@@ -42,6 +43,9 @@ export function QuotaPaneView({ session }: SidePartProps<undefined>) {
 			{logins.kind === "ready" && rows.length === 0 ? <Text>{t("noLogin")}</Text> : null}
 			{rows.map((row) => (
 				<LoginQuota
+					// Several may have the same name: then each says where it comes from.
+					from={rows.length > 1 ? row.from : undefined}
+					home={row.from ?? workspace}
 					key={row.thing}
 					name={row.name}
 					provider={row.thing as string as SyntheticProviderId}
@@ -52,13 +56,17 @@ export function QuotaPaneView({ session }: SidePartProps<undefined>) {
 	);
 }
 
-/** One login's quota. */
+/** One login's quota: `home` is where the login lives, `from` what to say of that (`undefined`: nothing). */
 function LoginQuota({
 	workspace,
+	home,
+	from,
 	provider,
 	name,
 }: {
 	readonly workspace: WorkspaceId;
+	readonly home: WorkspaceId;
+	readonly from: WorkspaceId | null | undefined;
 	readonly provider: SyntheticProviderId;
 	readonly name: string;
 }) {
@@ -83,11 +91,16 @@ function LoginQuota({
 					<RefreshIcon />
 				</IconButton>
 			</header>
+			{from === undefined ? null : (
+				<Text className={styles.quiet} data-synthetic-quota-from="">
+					<FromLabel from={from} />
+				</Text>
+			)}
 			{hold.kind === "loading" ? <Text className={styles.quiet}>{t("loading")}</Text> : null}
 			{hold.kind === "unavailable" ? <Text>{hold.why ?? t("quotaManagersOnly")}</Text> : null}
 			{hold.kind === "failed" ? <ErrorLine text={hold.error} /> : null}
 			{now === undefined ? null : <Limits now={now} />}
-			{now === undefined ? null : <Problem now={now} provider={provider} workspace={workspace} />}
+			{now === undefined ? null : <Problem home={home} now={now} provider={provider} />}
 			<ErrorLine text={refreshing.error} />
 			{now === undefined || now.at === NO_TIME ? null : (
 				<Text className={styles.quiet} data-synthetic-quota-at={now.at}>
@@ -150,14 +163,17 @@ function Limit({ limit }: { readonly limit: QuotaLimit }) {
 	);
 }
 
-/** Why the newest read failed, and the way to the login's Settings where a sign-in mends it. */
+/**
+ * Why the newest read failed, and the way to the login's Settings where a sign-in mends it: those at its `home`, since a
+ * login from above is read-only in the session's.
+ */
 function Problem({
 	now,
-	workspace,
+	home,
 	provider,
 }: {
 	readonly now: QuotaNow;
-	readonly workspace: WorkspaceId;
+	readonly home: WorkspaceId;
 	readonly provider: SyntheticProviderId;
 }) {
 	const { t } = useMessages(messages);
@@ -174,7 +190,7 @@ function Problem({
 					<ErrorLine text={t(now.problem === "signIn" ? "quotaSignIn" : "quotaRefused")} />
 					<ButtonLink
 						hierarchy="secondary"
-						href={links.href({ kind: "thing", workspace, thing: provider }, { kind: "settings" })}
+						href={links.href({ kind: "thing", workspace: home, thing: provider }, { kind: "settings" })}
 					>
 						{t("openSettings")}
 					</ButtonLink>

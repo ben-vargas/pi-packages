@@ -26,6 +26,11 @@
 	gap: var(--semantic-dimension-space-gap-small);
 }
 
+/* What stands at the end keeps to it where it wraps, in a narrow pane. */
+.line > :last-child:not(:first-child) {
+	text-align: end;
+}
+
 .head {
 	align-items: center;
 }
