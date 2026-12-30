@@ -68,13 +68,15 @@ pi remove npm:@benvargas/pi-ollama-cloud-provider
 
 ### Install
 
+Ollama Cloud starts switched off in Pi Roam, however you install it.
+
 **In the Mac app**, open the Plugins page, choose **Add plugin** and enter:
 
 ```text
 git:github.com/ben-vargas/pi-packages@main
 ```
 
-This needs Git and npm on your Mac. It installs every Pi Roam plugin in this repository. Then switch on **Ollama Cloud**: it starts switched off, however you install it.
+This needs Git and npm on your Mac. It installs every Pi Roam plugin in this repository. Then switch on **Ollama Cloud**.
 
 **To install only this plugin**, use your own npm:
 
@@ -88,6 +90,7 @@ Then choose **Add plugin**, enter `~/pi-plugins/node_modules/@benvargas/pi-ollam
 
 ```bash
 pi-roam plugin install npm:@benvargas/pi-ollama-cloud-provider
+pi-roam plugin on benvargas.ollama-cloud
 ```
 
 ### Add your API key
@@ -113,7 +116,7 @@ Your key is encrypted in Pi's vault. It isn't shown to people or agents, and it'
 
 Pi Roam shows updates on the Plugins page. If you installed it into a folder with your own npm, run the same command with `@latest` after the package's name instead, then choose **Apply** on the Plugins page.
 
-To remove it, delete the Ollama Cloud provider in Settings, then remove its source on the Plugins page.
+To remove it, delete the Ollama Cloud provider in Settings, then open **Ollama Cloud** on the Plugins page and remove its source. If you installed the whole repository, that removes its other plugins too, so switch off **Ollama Cloud** instead.
 
 More detail is in the [plugin's own README](https://github.com/ben-vargas/pi-packages/tree/main/packages/pi-ollama-cloud-provider/roam#readme).
 

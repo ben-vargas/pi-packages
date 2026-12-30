@@ -34,10 +34,11 @@ To update, run the same command with `@latest` after the package's name, then ch
 
 ### Pi Roam on your own Node
 
-If you run Pi Roam with a Node that includes npm, it installs the package itself:
+If you run Pi Roam with a Node that includes npm, it installs the package itself. The second command switches it on:
 
 ```sh
 pi-roam plugin install npm:@benvargas/pi-ollama-cloud-provider
+pi-roam plugin on benvargas.ollama-cloud
 ```
 
 ## Use

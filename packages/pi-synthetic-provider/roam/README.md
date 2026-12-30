@@ -10,7 +10,7 @@ It needs Pi Roam 1.12 or a later 1.x version. The way to install it depends on h
 
 **It starts switched off.** After installing it any of these ways, switch on **Synthetic** on the Plugins page.
 
-If its models are gone after updating to 1.6.0, switch it on there too: that version turned it off for everyone who had never used its switch. Your login is kept.
+If its models are gone after updating to 1.6.0, switch it on there too: that version turned it off for everyone who had left it at its default. Your login is kept.
 
 ### Mac app
 
@@ -36,10 +36,11 @@ To update, run the same command with `@latest` after the package's name, then ch
 
 ### Pi Roam on your own Node
 
-If you run Pi Roam with a Node that includes npm, it installs the package itself:
+If you run Pi Roam with a Node that includes npm, it installs the package itself. The second command switches it on:
 
 ```sh
 pi-roam plugin install npm:@benvargas/pi-synthetic-provider
+pi-roam plugin on benvargas.synthetic
 ```
 
 ## Use

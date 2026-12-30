@@ -6,7 +6,7 @@ The Pi Roam plugin's changes. It shares its version with the package, whose Pi C
 
 ### Changed
 
-- **Synthetic now starts switched off.** If you never used its switch, this update turns it off and its models are missing. Switch on **Synthetic** on the Plugins page: your login and settings are kept. If you did use its switch, your choice stays.
+- **Synthetic now starts switched off.** If you left it at its default, this update turns it off and its models are missing. Switch on **Synthetic** on the Plugins page: your login and settings are kept. If you had set the switch yourself, your choice stays.
 
 ## [1.5.0]
 

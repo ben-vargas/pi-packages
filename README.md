@@ -40,6 +40,8 @@ These packages also work in Pi Roam, where they install as plugins:
 
 **They all start switched off.** After installing, switch on the ones you want on the Plugins page.
 
+**Are Synthetic's models gone after an update?** Synthetic used to start switched on. Version 1.6.0 turned it off for everyone who had left it at its default. Switch it on again on the Plugins page: your login is kept.
+
 ### Install all of them
 
 In the Pi Roam Mac app, choose **Add plugin** on the Plugins page and enter:
@@ -48,7 +50,7 @@ In the Pi Roam Mac app, choose **Add plugin** on the Plugins page and enter:
 git:github.com/ben-vargas/pi-packages@main
 ```
 
-This needs Git and npm on your Mac. It installs every plugin in the table, and an update can add new ones, also switched off. Pi Roam doesn't load a plugin that is off, and your choices stay through updates.
+This needs Git and npm on your Mac. It installs every plugin in the table, and an update can add new ones, also switched off. Pi Roam doesn't load a plugin that is off, and what you switch on or off yourself stays that way through updates.
 
 ### Install just one
 
@@ -60,7 +62,7 @@ npm install --prefix ~/pi-plugins --omit=peer @benvargas/<package-name>
 
 Then choose **Add plugin**, enter its folder, `~/pi-plugins/node_modules/@benvargas/<package-name>`, and switch it on. Each package's Pi Roam README covers updating it and other ways to install.
 
-## Install All
+## Pi CLI: Install All
 
 Install every package in this repo with a single command:
 
@@ -74,7 +76,7 @@ Or try without installing:
 pi -e git:github.com/ben-vargas/pi-packages
 ```
 
-## Install One Package
+## Pi CLI: Install One Package
 
 Install a single package via npm:
 
@@ -82,7 +84,7 @@ Install a single package via npm:
 pi install npm:@benvargas/<package-name>
 ```
 
-Use the specific command from the table above for each package.
+The commands for each package:
 
 <details>
 <summary>Install commands by package</summary>
@@ -101,7 +103,7 @@ pi install npm:@benvargas/pi-model-sort
 
 </details>
 
-## Uninstall
+## Pi CLI: Uninstall
 
 If installed via git:
 
