@@ -15,8 +15,10 @@ export const READ_CARD: ToolCard = {
 
 /** The words for `call`'s argument `name`, a model's text: without it where it is none. */
 function line(call: CardCall, name: "query" | "url", verb: "searching" | "searched" | "reading" | "read"): Label {
+	const kind = name === "query" ? "search" : "read";
 	const value = call.args.kind === "object" ? call.args.value[name] : undefined;
-	if (typeof value !== "string") return { kind: "tool", verb: messages.message(`${verb}Nothing` as const) };
-	const object = name === "url" ? (URL.parse(value)?.host ?? value) : value;
-	return { kind: "tool", verb: messages.message(verb, object), object };
+	if (typeof value !== "string" || value.trim() === "")
+		return { kind, verb: messages.message(`${verb}Nothing` as const) };
+	const object = name === "url" ? URL.parse(value)?.host || value : value;
+	return { kind, verb: messages.message(verb, object), object };
 }

@@ -36,7 +36,7 @@ These packages also work in Pi Roam, where they install as plugins:
 | Package | In Pi Roam |
 |---------|------------|
 | [@benvargas/pi-synthetic-provider](./packages/pi-synthetic-provider/roam/) | [Synthetic](https://synthetic.new) as a model provider, with a live, refreshable model list and your quota beside the chat |
-| [@benvargas/pi-ollama-cloud-provider](./packages/pi-ollama-cloud-provider/roam/) | [Ollama Cloud](https://ollama.com/cloud) as a model provider, with a live, refreshable model list your plan's usage and the models' details beside the chat, and optional web search for agents |
+| [@benvargas/pi-ollama-cloud-provider](./packages/pi-ollama-cloud-provider/roam/) | [Ollama Cloud](https://ollama.com/cloud) as a model provider, with a live, refreshable model list, your plan's usage and the models' details beside the chat, and optional web search for agents |
 
 **They all start switched off.** After installing, switch on the ones you want on the Plugins page.
 

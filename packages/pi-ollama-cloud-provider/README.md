@@ -145,10 +145,11 @@ Ollama's API can also search the web and read web pages, PDFs included. This pac
 
 - **It's off until you turn it on.** While it's off, models don't know about it and it costs nothing.
 - **It uses your Ollama plan,** but only a little for each search or page.
-- **What you search for goes to Ollama,** as do the addresses of pages. Ollama reads the pages from its own servers, so it can't reach pages on your network or behind a login.
+- **What the model searches for goes to Ollama,** as do the addresses of the pages it reads. The model decides what to search for by itself, whichever provider it's from. Ollama reads the pages from its own servers, so it can't reach pages on your network or behind a login.
+- **Web pages can try to trick a model** into doing something you didn't ask for. The model is told to treat them as information only, but that isn't a guarantee, so take care where it can also run commands.
 - **Long results are shortened.** A search gives the start of each result, and long pages come in parts, so they don't fill up the conversation.
 
-**In the Pi CLI,** `/ollama-cloud-web-search on` or `off` saves your choice in `~/.pi/agent/extensions/pi-ollama-cloud-provider.json`. You can also create or edit that file yourself:
+**In the Pi CLI,** `/ollama-cloud-web-search on` or `off` gives the model the tools `ollama_web_search` and `ollama_web_read`, or takes them away. Your choice is saved in `~/.pi/agent/extensions/pi-ollama-cloud-provider.json`. You can also create or edit that file yourself:
 
 ```json
 {

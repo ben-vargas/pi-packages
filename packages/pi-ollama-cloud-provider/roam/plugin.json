@@ -3,7 +3,7 @@
 	"name": "benvargas.ollama-cloud",
 	"version": "1.2.0",
 	"title": "Ollama Cloud",
-	"description": "Ollama Cloud model provider for the Pi CLI and Pi Roam, with a live model list, exact reasoning levels, vision, tools and plan usage",
+	"description": "Ollama Cloud model provider for the Pi CLI and Pi Roam, with a live model list, exact reasoning levels, vision, tools, plan usage and optional web search",
 	"requires": [
 		"pi.providers",
 		"pi.auth",

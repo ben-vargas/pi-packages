@@ -80,6 +80,7 @@ Agents can search the web and read web pages, PDFs included, through Ollama. Thi
 
 - Each search or page uses a little of the account's plan.
 - What agents search for, and the addresses of the pages they read, go to Ollama. It reads the pages from its own servers, so it can't reach pages on your network or behind a login.
+- Web pages can try to trick an agent into doing something you didn't ask for. Agents are told to treat them as information only, but that isn't a guarantee.
 - A search gives the start of each result, and long pages come in parts, so they don't fill up a conversation.
 - If several logins with web search on apply to a session, its agents use the nearest one.
 

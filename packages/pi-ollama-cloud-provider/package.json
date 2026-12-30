@@ -1,7 +1,7 @@
 {
   "name": "@benvargas/pi-ollama-cloud-provider",
   "version": "1.2.0",
-  "description": "Ollama Cloud model provider for the Pi CLI and Pi Roam, with a live model list, exact reasoning levels, vision, tools and plan usage",
+  "description": "Ollama Cloud model provider for the Pi CLI and Pi Roam, with a live model list, exact reasoning levels, vision, tools, plan usage and optional web search",
   "keywords": [
     "pi",
     "pi-package",
