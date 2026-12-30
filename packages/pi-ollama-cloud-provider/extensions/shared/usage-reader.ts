@@ -18,8 +18,8 @@ export interface Reading<T> {
 	readonly nextAt: number;
 }
 
-/** Where a read gets the key from. */
-export type KeySource = () => string | Promise<string>;
+/** Where a read gets the key from; `undefined`: whoever asked is gone, and nothing is read. */
+export type KeySource = () => string | undefined | Promise<string | undefined>;
 
 /** One answer of Ollama's. */
 class Reader<T> {
@@ -48,7 +48,10 @@ class Reader<T> {
 
 	async #next(key: KeySource): Promise<Reading<T>> {
 		try {
-			const value = await this.#read(await key());
+			const found = await key();
+			// Ollama wasn't asked, so nothing has to wait.
+			if (found === undefined) return this.#last;
+			const value = await this.#read(found);
 			const at = Date.now();
 			this.#last = { value, at, problem: undefined, nextAt: at + this.#waitMs };
 		} catch (problem) {

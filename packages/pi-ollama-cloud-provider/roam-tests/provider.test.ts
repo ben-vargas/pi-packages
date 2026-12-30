@@ -328,7 +328,7 @@ function errorText(_key: string, value: unknown): unknown {
 it("a restarted Pi shows the saved list without a request, and drops a key a cut-off sign-in left", async () => {
 	const { mia, provider, key } = await login("one");
 	await pi.holding(mia, provider, (ref) => listing(ref, "one"));
-	const asked = ollama.asked(key);
+	const asked = ollama.asked("/api/tags");
 	const left = await pi.server.host.root(
 		async (ctx) => (await ctx.get(Secrets, {})).put({ thing: provider, value: new Uint8Array([1]) }, ctx),
 		context,
@@ -338,7 +338,7 @@ it("a restarted Pi shows the saved list without a request, and drops a key a cut
 	await pi.holding(mia, provider, async (ref) => {
 		assert.deepEqual(await listing(ref, "one"), ["one"]);
 	});
-	assert.equal(ollama.asked(key), asked);
+	assert.equal(ollama.asked("/api/tags"), asked);
 	assert.equal(await keyKept(pi, provider, left), false);
 	await pi.holding(agent, provider, async (ref, ctx) => {
 		assert.deepEqual(await ref.authorize!({}, ctx), { auth: { apiKey: key } });

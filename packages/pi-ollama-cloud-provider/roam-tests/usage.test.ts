@@ -153,6 +153,22 @@ it("shows another account's after a sign-in again at once, never the old one's, 
 	assert.deepEqual(pi.server.errors, []);
 });
 
+it("reads at once when opened again, however soon it was closed before", async () => {
+	const key = "ollama_closed.secret";
+	const mia = await pi.person("Mia");
+	const provider = await made(pi, mia, key);
+	for (let opened = 0; opened < 5; opened++) await looking(mia, provider, async () => {});
+	await looking(mia, provider, async (ref, ctx) => {
+		const now = await until(
+			ref.now,
+			(each) => session(each) !== undefined || each.leftTrouble !== "none",
+			within("it", ctx),
+		);
+		assert.deepEqual([now.leftTrouble, session(now)], ["none", 99.95]);
+	});
+	assert.equal(ollama.asked("/api/balance", key), 1);
+});
+
 it("asks for a sign-in again where the key can't be read any more", async () => {
 	const mia = await pi.person("Mia");
 	const provider = await made(pi, mia, "ollama_lost.secret");

@@ -76,7 +76,18 @@ export function serveOllamaCloudUsage(host: FacetHost<PiRoamPrincipal>): void {
 		const read = async (ctx: Ctx<PiRoamPrincipal>): Promise<void> => {
 			const token = account.keyToken.value;
 			const reader = readerOf(provider, token);
-			const key = async () => (await account.authorize({}, ctx)).auth.apiKey ?? "";
+			// Read from the vault once for both. Closing the pane meanwhile is no failure to remember.
+			let found: Promise<string | undefined> | undefined;
+			const key = () => {
+				found ??= account.authorize({}, ctx).then(
+					({ auth }) => auth.apiKey ?? "",
+					(error: unknown) => {
+						if (ctx.abortSignal?.aborted) return undefined;
+						throw error;
+					},
+				);
+				return found;
+			};
 			const [left, used] = await Promise.all([reader.balance(key), reader.usage(key)]);
 			// Another key's by now, or the feed's end: the read for that key says how it is.
 			if (account.keyToken.value !== token || ctx.abortSignal?.aborted === true) return;

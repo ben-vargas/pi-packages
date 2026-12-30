@@ -111,7 +111,7 @@ Your key is encrypted in Pi's vault. It isn't shown to people or agents, and it'
 
 ### Update or remove
 
-Pi Roam shows updates for a Git source on the Plugins page. If you installed with npm, run the same command with `@latest` after the package's name, then choose **Apply** on the Plugins page.
+Pi Roam shows updates on the Plugins page. If you installed it into a folder with your own npm, run the same command with `@latest` after the package's name instead, then choose **Apply** on the Plugins page.
 
 To remove it, delete the Ollama Cloud provider in Settings, then remove its source on the Plugins page.
 

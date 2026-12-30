@@ -7,7 +7,7 @@ import { type EpochMs, NO_TIME, type WorkspaceId } from "@earendil-works/pi-roam
 import { ErrorLine, NotAvailable, useHeld, useLinks, useMessages, useThings } from "@earendil-works/pi-roam/v1/web";
 import { FromLabel } from "@earendil-works/pi-roam/v1/web/kit";
 import type { SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
-import { useMemo, useSyncExternalStore } from "react";
+import { type ReactNode, useId, useMemo, useSyncExternalStore } from "react";
 import { OllamaCloudProvider, type OllamaCloudProviderId } from "./contract.ts";
 import { messages } from "./messages.ts";
 import styles from "./usage.module.css";
@@ -104,14 +104,17 @@ function Usage({
 				<LeftOver key={one.of} left={one} />
 			))}
 			{leftTrouble === "none" ? null : <TroubleLine home={home} provider={provider} trouble={leftTrouble} />}
-			{used === null ? null : <ByModel used={used} />}
 			{/* Said once where both failed for the same reason. */}
-			{usedTrouble === "none" || usedTrouble === leftTrouble ? null : (
-				<TroubleLine home={home} provider={provider} trouble={usedTrouble} />
+			{used === null && (usedTrouble === "none" || usedTrouble === leftTrouble) ? null : (
+				<ByModel used={used}>
+					{usedTrouble === "none" || usedTrouble === leftTrouble ? null : (
+						<TroubleLine home={home} provider={provider} trouble={usedTrouble} />
+					)}
+					{usedTrouble !== "none" && usedAt !== NO_TIME ? (
+						<Text className={styles.quiet}>{t("byModelFrom", time(usedAt))}</Text>
+					) : null}
+				</ByModel>
 			)}
-			{usedTrouble !== "none" && usedAt !== NO_TIME ? (
-				<Text className={styles.quiet}>{t("byModelFrom", time(usedAt))}</Text>
-			) : null}
 			{leftAt === NO_TIME ? null : (
 				<Text className={styles.quiet} data-ollama-cloud-usage-at={leftAt}>
 					{t("updatedAt", time(leftAt))}
@@ -164,8 +167,27 @@ function LeftOver({ left }: { readonly left: Left }) {
 	);
 }
 
-/** What was used, by model; tokens and cost only where Ollama says them, which it doesn't for older plans. */
-function ByModel({ used }: { readonly used: UsedByModel }) {
+/** What was used, by model, and what `children` say of it; without `used`, only that. */
+function ByModel({ used, children }: { readonly used: UsedByModel | null; readonly children: ReactNode }) {
+	const { t } = useMessages(messages);
+	const heading = useId();
+	return (
+		<div className={styles.used} data-ollama-cloud-used="">
+			<Heading id={heading} level={3} size={6}>
+				{t("yourUsage")}
+			</Heading>
+			{used === null ? null : used.total.requests === 0 ? (
+				<Text className={styles.quiet}>{t("nothingUsed")}</Text>
+			) : (
+				<UsedTable heading={heading} used={used} />
+			)}
+			{children}
+		</div>
+	);
+}
+
+/** The models used, named by the element `heading`; tokens and cost only where Ollama says them, as for newer plans. */
+function UsedTable({ used, heading }: { readonly used: UsedByModel; readonly heading: string }) {
 	const { t, locale } = useMessages(messages);
 	const { total, models, other } = used;
 	const rows: readonly (Used & { readonly model: string })[] = [
@@ -181,43 +203,40 @@ function ByModel({ used }: { readonly used: UsedByModel }) {
 	const cells = (one: Used) => (
 		<>
 			<td>{new Intl.NumberFormat(locale).format(one.requests)}</td>
-			{total.tokens === undefined ? null : <td>{count(one.tokens)}</td>}
+			{total.tokens === undefined ? null : <td className={styles.tokens}>{count(one.tokens)}</td>}
 			{total.cost === undefined ? null : <td>{money(one.cost)}</td>}
 		</>
 	);
 	return (
-		<div className={styles.used} data-ollama-cloud-used="">
-			<Heading level={3} size={6}>
-				{t("yourUsage")}
-			</Heading>
-			{total.requests === 0 ? (
-				<Text className={styles.quiet}>{t("nothingUsed")}</Text>
-			) : (
-				<table>
-					<thead>
-						<tr>
-							<th scope="col">{t("model")}</th>
-							<th scope="col">{t("requests")}</th>
-							{total.tokens === undefined ? null : <th scope="col">{t("tokens")}</th>}
-							{total.cost === undefined ? null : <th scope="col">{t("cost")}</th>}
+		<div className={styles.table}>
+			<table aria-labelledby={heading}>
+				<thead>
+					<tr>
+						<th scope="col">{t("model")}</th>
+						<th scope="col">{t("requests")}</th>
+						{total.tokens === undefined ? null : (
+							<th className={styles.tokens} scope="col">
+								{t("tokens")}
+							</th>
+						)}
+						{total.cost === undefined ? null : <th scope="col">{t("cost")}</th>}
+					</tr>
+				</thead>
+				<tbody>
+					{rows.map((row) => (
+						<tr key={row.model}>
+							<th scope="row">{row.model}</th>
+							{cells(row)}
 						</tr>
-					</thead>
-					<tbody>
-						{rows.map((row) => (
-							<tr key={row.model}>
-								<th scope="row">{row.model}</th>
-								{cells(row)}
-							</tr>
-						))}
-					</tbody>
-					<tfoot>
-						<tr>
-							<th scope="row">{t("total")}</th>
-							{cells(total)}
-						</tr>
-					</tfoot>
-				</table>
-			)}
+					))}
+				</tbody>
+				<tfoot>
+					<tr>
+						<th scope="row">{t("total")}</th>
+						{cells(total)}
+					</tr>
+				</tfoot>
+			</table>
 		</div>
 	);
 }

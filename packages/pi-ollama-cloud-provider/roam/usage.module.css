@@ -18,15 +18,17 @@
 	gap: var(--semantic-dimension-space-gap-medium);
 }
 
+/* What stands at the end keeps to it, also on a row of its own where a narrow pane has no room beside the name. */
 .line {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: baseline;
 	justify-content: space-between;
-	gap: var(--semantic-dimension-space-gap-small);
+	column-gap: var(--semantic-dimension-space-gap-small);
 }
 
-/* What stands at the end keeps to it where it wraps, in a narrow pane. */
 .line > :last-child:not(:first-child) {
+	margin-inline-start: auto;
 	text-align: end;
 }
 
@@ -51,6 +53,19 @@
 	display: flex;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-small);
+	container-type: inline-size;
+}
+
+/* The narrowest panes scroll it sideways: its numbers never break, and a model's name keeps some room. */
+.table {
+	overflow-x: auto;
+}
+
+/* Tokens give way first. */
+@container (max-width: 17rem) {
+	.tokens {
+		display: none;
+	}
 }
 
 .used table {
@@ -73,8 +88,13 @@
 	padding-inline-start: var(--semantic-dimension-space-gap-small);
 }
 
+.used :is(td, thead th) {
+	white-space: nowrap;
+}
+
 /* A long model name breaks rather than push the numbers out of a narrow pane. */
 .used th:first-child {
+	min-width: 6.5rem;
 	overflow-wrap: anywhere;
 	text-align: start;
 }

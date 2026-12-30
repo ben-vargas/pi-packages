@@ -96,7 +96,7 @@ it("an error the request ends with doesn't hold the key, however it came", async
 
 it("an error's message stays one, whatever word the key starts with", async (t) => {
 	t.mock.method(globalThis, "fetch", async () => new Response("no", { status: 401 }));
-	for (const key of ["assistant_1", "synthetic_1", "openai-completions"]) {
+	for (const key of ["assistant_1", "ollama-cloud", "openai-completions"]) {
 		const { role, api, provider } = await ollamaCloudRequests()
 			.streamSimple(model(), transcript, { apiKey: key, maxRetries: 0 })
 			.result();

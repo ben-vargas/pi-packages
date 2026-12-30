@@ -141,6 +141,49 @@ it("shows monthly and bought credits with cost and tokens, on a phone", { skip: 
 	}
 });
 
+it("keeps names and numbers readable in the narrowest pane", { skip: BROWSER_SKIP }, async () => {
+	const key = "ollama_page_narrow.secret";
+	const at = new Date(Date.now() + 90.5 * 60_000).toISOString();
+	ollama.balance(key, () => ({ included: { balance_usd: 7.5, allowance_usd: 60, period: { from: at, until: at } } }));
+	const amounts = { usage_usd: 1234.5, input_tokens: 2_400_000, output_tokens: 100_000 };
+	const groups = [{ model: "deepseek-v4.1-flash:1017", request_count: 1205, ...amounts }];
+	ollama.usage(key, () => ({ totals: { request_count: 1205, ...amounts, groups } }));
+	const { page, browser, fresh } = await app([key], { ...DESKTOP, width: 820 });
+	try {
+		await fresh();
+		await opened(browser, "Total");
+		await shot(browser, "ollama-usage-narrow");
+		const wide = await browser.evaluate<number>(
+			`document.querySelector("${PANE} tbody th").getBoundingClientRect().width`,
+		);
+		assert.ok(wide >= 100, `a model's name has ${wide} px`);
+		// Nothing but the table's own frame scrolls sideways.
+		assert.equal(
+			await browser.evaluate(
+				`(() => { const p = document.querySelector("${PANE}"); return p.scrollWidth <= p.clientWidth; })()`,
+			),
+			true,
+		);
+	} finally {
+		await page.close(context);
+	}
+});
+
+it("says under its own heading that usage by model can't be read", { skip: BROWSER_SKIP }, async () => {
+	const key = "ollama_page_half.secret";
+	ollama.balance(key, () => balance());
+	ollama.usage(key, () => 503);
+	const { page, browser, fresh } = await app([key], DESKTOP);
+	try {
+		await fresh();
+		const text = await opened(browser, "Couldn't read this");
+		assert.ok(text.indexOf("Your usage, last 7 days") < text.indexOf("Couldn't read this"), text);
+		assert.ok(text.includes("99.95% left"));
+	} finally {
+		await page.close(context);
+	}
+});
+
 it("leads from a refused key to where the login is signed in to again", { skip: BROWSER_SKIP }, async () => {
 	const key = "ollama_page_refused.secret";
 	ollama.balance(key, () => 401);

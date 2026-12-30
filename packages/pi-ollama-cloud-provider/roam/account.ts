@@ -96,9 +96,6 @@ export const OllamaCloudAccount = ollamaCloudPlugin.local("account", {
 	},
 });
 
-/** This version's list, for a login without one yet. */
-const SHIPPED = offeredModels(FACTS.models);
-
 /** A login without a key offers nothing. */
 const NO_MODELS: OfferedModels = { infos: [], definitions: new Map() };
 
@@ -114,9 +111,11 @@ export function serveOllamaCloudAccount(host: FacetHost<PiRoamPrincipal>): void 
 		let offered: { readonly of: StoredList; readonly day: string; readonly models: OfferedModels } | undefined;
 		const offeredOf = ({ token, lost }: { token: string; lost: boolean }, now: StoredList): OfferedModels => {
 			if (token === "" || lost) return NO_MODELS;
-			if (now.checkedAt === NO_TIME) return SHIPPED;
 			const day = new Date().toDateString();
-			if (offered?.of !== now || offered.day !== day) offered = { of: now, day, models: offeredModels(liveOf(now)) };
+			if (offered?.of !== now || offered.day !== day) {
+				// This version's list until the login has one.
+				offered = { of: now, day, models: offeredModels(now.checkedAt === NO_TIME ? FACTS.models : liveOf(now)) };
+			}
 			return offered.models;
 		};
 		// The account's own context, once it is live: a fetch and a sign-in again run under it, not under their caller.
