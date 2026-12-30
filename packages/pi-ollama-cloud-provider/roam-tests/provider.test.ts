@@ -186,6 +186,12 @@ describe("an Ollama Cloud login's models", () => {
 	it("damaged as they were saved are fetched again, the login untouched", async () => {
 		const { mia, provider } = await login("one");
 		await pi.holding(mia, provider, (ref) => listing(ref, "one"));
+		const odd = { id: "odd", contextWindow: 1000, images: false, reasons: true, thinking: {} };
+		await pi.server.host.root(async (ctx) => {
+			const value = { format: 1, models: [odd], checkedAt: Date.now(), retryAt: 0 };
+			await (await ctx.get(ListValue["~owner"].Store, {})).start({ thing: provider, value }, ctx);
+		}, context);
+		await pi.holding(mia, provider, async (ref) => assert.deepEqual(await listing(ref, "odd"), ["odd"]));
 		for (const models of [[null], [{ id: "one" }], []]) {
 			const damaged = { format: 1, models, checkedAt: Date.now(), retryAt: 0 };
 			await pi.server.host.root(async (ctx) => {

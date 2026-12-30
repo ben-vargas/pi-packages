@@ -108,10 +108,7 @@ export function serveOllamaCloudAccount(host: FacetHost<PiRoamPrincipal>): void 
 		const list = ListValue.at(self, provider);
 		const secrets = self.get(Secrets, {});
 		/** The login's list now: none when it is of another format, or damaged. */
-		const listNow = self.derive([list.value], ([stored]) => {
-			const whole = stored.format === LIST_FORMAT && (stored.checkedAt === NO_TIME || savedModels(stored.models));
-			return whole ? stored : NO_LIST;
-		});
+		const listNow = self.derive([list.value], ([stored]) => wholeOf(stored));
 		// Made again only when the list is another, or the day is: a model's name says when it retires.
 		let offered: { readonly of: StoredList; readonly day: string; readonly models: OfferedModels } | undefined;
 		const offeredOf = ({ token, lost }: { token: string; lost: boolean }, now: StoredList): OfferedModels => {
@@ -165,10 +162,7 @@ export function serveOllamaCloudAccount(host: FacetHost<PiRoamPrincipal>): void 
 				);
 			},
 			failed: async (retryAt) => {
-				await list.update(
-					(now) => ({ ...(now.format === LIST_FORMAT ? now : NO_LIST), retryAt: epochOf(retryAt) }),
-					await life.promise,
-				);
+				await list.update((now) => ({ ...wholeOf(now), retryAt: epochOf(retryAt) }), await life.promise);
 			},
 		});
 		const follow = () => {
@@ -253,6 +247,14 @@ export function serveOllamaCloudAccount(host: FacetHost<PiRoamPrincipal>): void 
 			},
 		};
 	});
+}
+
+/** `stored` with its models checked; no list where it is of another format, or any of them is damaged. */
+function wholeOf(stored: StoredList): StoredList {
+	if (stored.format !== LIST_FORMAT) return NO_LIST;
+	if (stored.checkedAt === NO_TIME) return { ...stored, models: [] };
+	const models = savedModels(stored.models);
+	return models === undefined ? NO_LIST : { ...stored, models: models as unknown as JsonValue[] };
 }
 
 /** The models of the login's list; this version's until it has one. */
