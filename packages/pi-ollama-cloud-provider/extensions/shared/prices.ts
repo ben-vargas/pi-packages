@@ -56,10 +56,12 @@ export function pricesOn(page: string): Record<string, OllamaCloudPrice> {
 	const [table] = tables;
 	if (table === undefined || tables.length > 1 || !words.includes(UNIT)) throw changed();
 	const rates = new Map<string, OllamaCloudRates>();
+	const names = new Set<string>();
 	for (const [name = "", ...amounts] of table.slice(1)) {
 		const [input, cached, output] = amounts.map(amountOf);
 		if (amounts.length !== 3 || input === undefined || cached === undefined || output === undefined) throw changed();
-		if (rates.has(name)) throw changed();
+		if (names.has(name)) throw changed();
+		names.add(name);
 		if (input === null || output === null) continue;
 		// No price of its own for cached input: it costs what other input does.
 		rates.set(name, { input, output, cacheRead: cached ?? input });

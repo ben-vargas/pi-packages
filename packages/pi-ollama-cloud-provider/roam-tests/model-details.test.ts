@@ -80,9 +80,7 @@ it("say what each can do and costs, to everyone who may read the login and nobod
 	await pi.role({ kind: "person", person: reader.person }, "viewer", provider);
 	assert.deepEqual(await seen(reader, provider, "plain"), models);
 	const stranger = await pi.person("Sam", "outside");
-	await assert.rejects(seen(stranger, provider, "plain"));
-	await assert.rejects(
-		seen({ kind: "agent", session: ids.session("s-1") } as unknown as PiRoamPrincipal, provider, "plain"),
-	);
+	const agent: PiRoamPrincipal = { kind: "worker", session: ids.session("s1") };
+	for (const who of [stranger, agent]) await assert.rejects(seen(who, provider, "plain"), /for people who may read it/);
 	assert.ok(!JSON.stringify(models).includes("secret"));
 });

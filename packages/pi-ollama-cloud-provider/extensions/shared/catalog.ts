@@ -252,18 +252,18 @@ function contextOf(info: unknown): number | undefined {
 export function modelOf(live: LiveModel, facts: OllamaCloudFacts = FACTS): OllamaCloudModel {
 	const { map, sent } = reasoningOf(live);
 	const price = priceOf(live, facts) ?? { input: 0, output: 0, cacheRead: 0 };
-	const cost = costOf(price);
+	const offPeak = offPeakOf(price);
 	return {
 		id: live.id,
 		name: live.id,
 		reasoning: map !== undefined,
 		...(map === undefined ? {} : { thinkingLevelMap: map }),
 		input: live.images ? ["text", "image"] : ["text"],
-		cost,
+		cost: costOf(price),
 		contextWindow: live.contextWindow,
 		maxTokens: Math.min(known(facts.maxTokens, live.id, isKnown(facts)) ?? UNKNOWN_MAX_TOKENS, live.contextWindow),
 		compat: { ...OLLAMA_CLOUD_COMPAT, supportsReasoningEffort: sent },
-		...(price.offPeak === undefined ? {} : { offPeak: { regular: cost, cost: costOf(price.offPeak) } }),
+		...(offPeak === undefined ? {} : { offPeak }),
 	};
 }
 
@@ -271,32 +271,45 @@ function costOf({ input, output, cacheRead }: OllamaCloudRates): Cost {
 	return { input, output, cacheRead, cacheWrite: 0 };
 }
 
+function offPeakOf(price: OllamaCloudPrice | undefined): OllamaCloudModel["offPeak"] {
+	return price?.offPeak && { regular: costOf(price), cost: costOf(price.offPeak) };
+}
+
 /**
  * `model`, a model of `modelOf`'s as Pi hands it back for a request at `at`, with what it costs then: Pi works out an
- * answer's cost from it. A cost someone set themselves (`models.json`) stays.
+ * answer's cost from it. A cost someone set themselves (`models.json`) stays. A model without `offPeak` may be from a
+ * session older than that field: then the facts say.
  */
-export function pricedAt<M extends { cost: Cost }>(model: M, at = Date.now()): M {
-	const { offPeak } = model as Pick<OllamaCloudModel, "offPeak">;
-	if (offPeak === undefined || !isOffPeak(at)) return model;
+export function pricedAt<M extends { id: string; cost: Cost }>(model: M, at = Date.now()): M {
+	if (!isOffPeak(at)) return model;
+	const offPeak = (model as Pick<OllamaCloudModel, "offPeak">).offPeak ?? offPeakOf(priceOf(model));
+	if (offPeak === undefined) return model;
 	const { regular, cost } = offPeak;
 	// Theirs may also have more than these four, such as other rates for long requests.
 	const own = Object.entries(model.cost).some(([one, rate]) => rate !== regular[one as keyof Cost]);
 	return own ? model : { ...model, cost };
 }
 
-/** What a model costs: by the facts where they know it, else as it was looked up, else as its family; `undefined`: not known. */
+/**
+ * What a model costs: by the facts where they know it; else as it was looked up, or, for a dated version, as its family;
+ * `undefined`: not known.
+ */
 export function priceOf(
 	{ id, price }: Pick<LiveModel, "id" | "price">,
 	facts: OllamaCloudFacts = FACTS,
 ): OllamaCloudPrice | undefined {
 	const inFacts = isKnown(facts);
 	const own = known(facts.prices, id, inFacts);
-	return inFacts(id) ? (own ?? price) : (price ?? own);
+	if (inFacts(id)) return own ?? price;
+	return price ?? (DATED.test(id) ? own : undefined);
 }
 
 function isKnown(facts: OllamaCloudFacts): (name: string) => boolean {
 	return (name) => Object.hasOwn(facts.maxTokens, name);
 }
+
+/** A model's dated version, such as `deepseek-v4.1-flash:1214`. */
+const DATED = /:\d{4,8}$/;
 
 /**
  * What `table` has for `id`, or for its family: `deepseek-v4.1-flash` for a dated `deepseek-v4.1-flash:1214`, `gemma4` for
@@ -305,8 +318,8 @@ function isKnown(facts: OllamaCloudFacts): (name: string) => boolean {
  */
 function known<T>(table: Readonly<Record<string, T>>, id: string, isModel: (name: string) => boolean): T | undefined {
 	if (Object.hasOwn(table, id)) return table[id];
-	const [family = "", tag = ""] = id.split(":");
-	const same = /^\d{4,8}$/.test(tag) || !isModel(family);
+	const [family = ""] = id.split(":");
+	const same = DATED.test(id) || !isModel(family);
 	return same && Object.hasOwn(table, family) ? table[family] : undefined;
 }
 

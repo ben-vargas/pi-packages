@@ -40,13 +40,13 @@ function Models({ models }: { readonly models: readonly ModelDetails[] }) {
 	const { t } = useMessages(messages);
 	const [find, setFind] = useState("");
 	const [images, setImages] = useState(false);
-	const offPeak = isOffPeak(useClock());
+	const now = useClock();
+	const offPeak = isOffPeak(now);
 	const wanted = find.trim().toLowerCase();
 	const shown = models.filter((one) => one.id.toLowerCase().includes(wanted) && (!images || one.images));
 	const staying = shown.filter(({ retiresOn }) => retiresOn === undefined);
 	const retiring = shown.filter(({ retiresOn }) => retiresOn !== undefined);
-	const rows = (some: readonly ModelDetails[]) =>
-		some.map((one) => <ModelRow key={one.id} model={one} offPeak={offPeak} />);
+	const rows = (some: readonly ModelDetails[]) => some.map((one) => <ModelRow key={one.id} model={one} now={now} />);
 	return (
 		<div className={styles.models} data-ollama-cloud-models="">
 			<div className={styles.find}>
@@ -86,19 +86,20 @@ function Models({ models }: { readonly models: readonly ModelDetails[] }) {
 }
 
 /** One model: its name, price now and size; opened, everything known of it. */
-function ModelRow({ model, offPeak }: { readonly model: ModelDetails; readonly offPeak: boolean }) {
+function ModelRow({ model, now }: { readonly model: ModelDetails; readonly now: number }) {
 	const { t, locale } = useMessages(messages);
 	const { id, contextWindow, images, price } = model;
 	const compact = new Intl.NumberFormat(locale, { notation: "compact", maximumFractionDigits: 0 }).format(
 		contextWindow,
 	);
-	const now = price === null ? undefined : offPeak ? (price.offPeak ?? price.regular) : price.regular;
-	const retires = useRetirement(model.retiresOn);
+	const offPeak = isOffPeak(now);
+	const rates = price === null ? undefined : offPeak ? (price.offPeak ?? price.regular) : price.regular;
+	const retires = useRetirement(model.retiresOn, now);
 	return (
 		<Collapsible.Root className={styles.model} data-ollama-cloud-model={id}>
 			<Collapsible.Trigger className={styles.row}>
 				<span className={styles.name}>{id}</span>
-				<span className={styles.price}>{now === undefined ? t("noPrice") : <InOut rates={now} />}</span>
+				<span className={styles.price}>{rates === undefined ? t("noPrice") : <InOut rates={rates} />}</span>
 				<ChevronRightIcon className={styles.chevron} />
 				<span className={styles.about}>
 					{retires === undefined ? null : <span className={styles.warning}>{retires} · </span>}
@@ -190,9 +191,8 @@ function useMoney(): (amount: number) => string {
 }
 
 /** "Retires Jan 7": the day as Ollama wrote it, whatever the reader's time zone. */
-function useRetirement(retiresOn: string | undefined): string | undefined {
+function useRetirement(retiresOn: string | undefined, now: number): string | undefined {
 	const { t, locale } = useMessages(messages);
-	const now = useClock();
 	if (retiresOn === undefined) return undefined;
 	if (Date.parse(retiresOn) <= now) return t("retired");
 	const day = new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", timeZone: "UTC" });

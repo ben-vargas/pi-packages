@@ -55,6 +55,7 @@ describe("the pricing page", () => {
 		expect(() => pricesOn(pricingPage(rows, ["Model", "Output", "Cached input", "Input"]))).toThrow("has changed");
 		expect(() => pricesOn(pricingPage(rows) + pricingPage(rows))).toThrow("has changed");
 		expect(() => pricesOn(pricingPage([...rows, ...rows]))).toThrow("has changed");
+		expect(() => pricesOn(pricingPage([["a", "$1", "–", "–"], ...rows]))).toThrow("has changed");
 		expect(() => pricesOn(pricingPage([]))).toThrow("has changed");
 		expect(() => pricesOn(pricingPage([...rows, ["b", "$3/1M", "$1", "$2"]]))).toThrow("has changed");
 		expect(() => pricesOn(pricingPage([...rows, ["a (Off-Peak)", "half", "$1", "$2"]]))).toThrow("has changed");
@@ -133,12 +134,18 @@ describe("a model the facts have no price of", () => {
 			["fresh (Off-Peak)", "$4", "$4", "$4"],
 		];
 		fakeOllama(
-			{ "gemma4:lite": details(), "gemma4:70b": details(), "glm-5.4:lite": details(), "fresh:12b": details() },
+			{
+				gemma4: details(),
+				"gemma4:lite": details(),
+				"gemma4:70b": details(),
+				"glm-5.4:lite": details(),
+				"fresh:12b": details(),
+			},
 			{ "/pricing": html(pricingPage(rows)) },
 		);
 		const models = await fetchLiveModels(signal());
 		const cost = Object.fromEntries(models.map((one) => [one.id, modelOf(one).cost.input]));
-		expect(cost).toEqual({ "gemma4:lite": 9, "gemma4:70b": 1, "glm-5.4:lite": 0, "fresh:12b": 5 });
+		expect(cost).toEqual({ gemma4: 1, "gemma4:lite": 9, "gemma4:70b": 0, "glm-5.4:lite": 0, "fresh:12b": 5 });
 		const fresh = modelOf(models.find(({ id }) => id === "fresh:12b") as LiveModel);
 		expect(pricedAt(fresh, QUIET).cost.input).toBe(4);
 		expect(pricedAt(fresh, PEAK).cost.input).toBe(5);
@@ -194,6 +201,9 @@ describe("off-peak prices", () => {
 		expect(pricedAt(model, PEAK)).toBe(model);
 		expect(pricedAt(model, QUIET).cost).toEqual({ ...offPeak, cacheWrite: 0 });
 		expect(pricedAt(model, QUIET).id).toBe(id);
+		// As a session from before 1.1.0 has it.
+		const { offPeak: _, ...older } = model;
+		expect(pricedAt(older, QUIET).cost).toEqual({ ...offPeak, cacheWrite: 0 });
 		const own = { ...model, cost: { ...model.cost, input: 7 } };
 		expect(pricedAt(own, QUIET)).toBe(own);
 		const tiers = [{ inputTokensAbove: 1, input: 3, output: 3, cacheRead: 3, cacheWrite: 3 }];
