@@ -11,6 +11,9 @@ import { PANEL_ROWS, ScrollLines, showPanel } from "./overlay.ts";
 
 const BAR = 30;
 
+/** The widest a model's name gets, so its amounts still fit beside it. */
+const NAME_WIDTH = 32;
+
 export function registerUsageCommand(pi: ExtensionAPI): void {
 	// Kept between two uses of the command, so opening it again soon asks Ollama nothing.
 	let reader: { readonly key: string; readonly usage: UsageReader } | undefined;
@@ -116,8 +119,9 @@ export function usageLines({ total, models, other }: OllamaCloudUsage, theme: Th
 	const title = theme.fg("accent", theme.bold("Your usage (last 7 days)"));
 	if (total.requests === 0) return [title, theme.fg("muted", "Nothing yet")];
 	const rows = [...models, ...(other === undefined ? [] : [{ model: "Other models", ...other }])];
-	const width = Math.max(...rows.map(({ model }) => model.length), 5);
-	const line = (name: string, used: UsedAmount) => `${name.padEnd(width)}  ${amountOf(used)}`;
+	const width = Math.min(NAME_WIDTH, Math.max(...rows.map(({ model }) => model.length), 5));
+	const line = (name: string, used: UsedAmount) =>
+		`${(name.length > width ? `${name.slice(0, width - 1)}…` : name).padEnd(width)}  ${amountOf(used)}`;
 	return [title, ...rows.map((row) => line(row.model, row)), theme.fg("muted", line("Total", total))];
 }
 

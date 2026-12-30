@@ -159,7 +159,7 @@ function savedLive(
 			contextWindow: one.contextWindow,
 			images: one.images,
 			reasons: one.reasons,
-			...(thinking === undefined ? {} : { thinking }),
+			...(thinking === undefined || thinking.length === 0 ? {} : { thinking }),
 			...(isDate(one.retiresOn) ? { retiresOn: one.retiresOn } : {}),
 		});
 	}
@@ -179,12 +179,24 @@ function apiKeyAuth(): ApiKeyAuth {
 			const key = (await interaction.prompt({ type: "secret", message: "Enter Ollama Cloud API key" })).trim();
 			interaction.signal.throwIfAborted();
 			if (!/^[\x21-\x7e]+$/.test(key)) throw new Error("Enter the API key, without spaces or line breaks.");
-			await checkKey(key, interaction.signal, (message) => interaction.notify({ type: "info", message }));
+			interaction.notify({ type: "progress", message: "Checking the key…" });
+			if (!(await keyWorks(key, interaction.signal))) {
+				const answer = await interaction.prompt({
+					type: "select",
+					message: "Ollama Cloud can't check this key right now. Save it anyway?",
+					options: [
+						{ id: "save", label: "Save it" },
+						{ id: "cancel", label: "Cancel" },
+					],
+				});
+				if (answer !== "save") throw new Error("The key wasn't saved.");
+			}
 			return { type: "api_key", key };
 		},
 		resolve: async ({ ctx, credential, signal }) => {
 			signal.throwIfAborted();
-			if (credential?.key) return { auth: { apiKey: credential.key }, source: "stored credential" };
+			const saved = credential?.key?.trim();
+			if (saved) return { auth: { apiKey: saved }, source: "stored credential" };
 			const key = (await ctx.env(API_KEY_VARIABLE))?.trim();
 			return key ? { auth: { apiKey: key }, source: API_KEY_VARIABLE } : undefined;
 		},
@@ -193,17 +205,18 @@ function apiKeyAuth(): ApiKeyAuth {
 
 /**
  * Refuses a key Ollama doesn't take: the model list is public, so nothing else would show it before the first message.
- * Where Ollama can't say now, the key is kept, and `tell` says so.
+ * False where Ollama can't say now.
  */
-async function checkKey(key: string, signal: AbortSignal, tell: (message: string) => void): Promise<void> {
+async function keyWorks(key: string, signal: AbortSignal): Promise<boolean> {
 	try {
 		await fetchBalance(key, signal);
+		return true;
 	} catch (error) {
 		signal.throwIfAborted();
 		const status = error instanceof OllamaCloudHttpError ? error.status : undefined;
 		if (status === 401) throw new Error("Ollama Cloud didn't accept this API key. Check it and try again.");
 		if (status === 403) throw new Error("Ollama Cloud refused this account. See https://ollama.com/settings");
-		tell("The key is saved, but Ollama Cloud couldn't check it just now.");
+		return false;
 	}
 }
 

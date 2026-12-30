@@ -23,6 +23,8 @@ describe("chat errors", () => {
 		[`404: ${body('model "gone" not found', "not_found_error")}`, 'model "gone" not found. Choose another model.'],
 		['410: {"error":"glm-5.2 was retired"}', "glm-5.2 was retired. Choose another model."],
 		["402 status code (no body)", "your credits are used up"],
+		['402 "your credits are depleted"', "your credits are depleted"],
+		[`403: ${body("your account has been terminated")}`, "your account has been terminated"],
 	])("says what Ollama says, once: %s", (text, said) => {
 		expect(explain(text)).toContain(said);
 		expect(explain(text)).not.toContain("ref:");
@@ -71,5 +73,7 @@ describe("chat errors", () => {
 		expect(withoutKey(`bad key ${KEY.slice(0, 15)}`, KEY)).toBe("bad key [API key]");
 		expect(withoutKey('{"authorization":"Bearer abc.def"}', "")).toBe('{"authorization":"Bearer [API key]"}');
 		expect(withoutKey("nothing here", "")).toBe("nothing here");
+		const odd = "abc123456789:secret!part@tail$";
+		expect(withoutKey(`bad ${odd}, really`, odd)).toBe("bad [API key], really");
 	});
 });

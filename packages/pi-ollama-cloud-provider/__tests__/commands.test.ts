@@ -51,7 +51,7 @@ function run(register: (pi: ExtensionAPI) => void) {
 		setModel,
 		refresh,
 		call: (args = "") => (command as Command).handler(args, ctx as never),
-		text: () => (panel?.render(110) ?? []).join("\n"),
+		text: (width = 110) => (panel?.render(width) ?? []).join("\n"),
 		/** The same on one line, as a person reads wrapped text. */
 		prose: () => (panel?.render(110) ?? []).join(" ").replace(/\s+/g, " "),
 		press: (data: string) => panel?.handleInput(data),
@@ -123,13 +123,40 @@ describe("/ollama-cloud-models", () => {
 		expect(pi.shown()).toBe(true);
 	});
 
-	it("stays open without a key", async () => {
+	it("says in the panel why it can't switch", async () => {
 		const pi = models();
 		pi.setModel.mockResolvedValueOnce(false);
 		await pi.call();
 		pi.press("\r");
-		await vi.waitFor(() => expect(pi.said.at(-1)).toContain("/login ollama-cloud"));
+		await vi.waitFor(() => expect(pi.text()).toContain("Add an API key with /login ollama-cloud to use it"));
 		expect(pi.closed()).toBe(false);
+		pi.press("\x1b[B");
+		expect(pi.text()).not.toContain("Add an API key");
+	});
+
+	it("says that a refresh needs a key", async () => {
+		const pi = models();
+		pi.ctx.modelRegistry.getApiKeyForProvider = async () => undefined;
+		await pi.call("refresh");
+		expect(pi.said).toEqual([
+			"Add an API key with /login ollama-cloud to read the list again. This is the last one Pi has.",
+		]);
+		expect(pi.shown()).toBe(true);
+	});
+
+	it.each([
+		[80, 24],
+		[80, 20],
+		[160, 50],
+	])("fits a terminal of %d by %d, with its hint and the whole of a retiring model's row", async (columns, rows) => {
+		const pi = models();
+		Object.assign(pi.terminal, { columns, rows });
+		pi.ctx.model = { provider: "ollama-cloud", id: "kimi-k2.6" };
+		await pi.call();
+		const lines = pi.text(columns - 2).split("\n");
+		expect(lines.length).toBeLessThanOrEqual(Math.floor(rows * 0.92));
+		expect(lines.join("\n")).toContain("Esc closes");
+		expect(lines.find((line) => line.includes("→"))).toMatch(/kimi-k2\.6 .*retires Jan 7/);
 	});
 });
 
@@ -245,6 +272,8 @@ describe("/ollama-cloud-usage", () => {
 			"a      1,200 requests · 2.5M tokens · under $0.01",
 		);
 		expect(usageLines({ total: { requests: 0 }, models: [] }, theme)).toContain("Nothing yet");
+		const long = usageLines({ total: used, models: [{ model: "m".repeat(64), ...used }] }, theme);
+		expect(long[1]).toBe(`${"m".repeat(31)}…  1,200 requests · 2.5M tokens · under $0.01`);
 	});
 });
 

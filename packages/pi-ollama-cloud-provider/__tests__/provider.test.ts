@@ -139,6 +139,7 @@ describe("the model list", () => {
 		["damaged models", { models: [{ id: "x", ollama: { id: "x" } }] }],
 		["no models", { models: [] }],
 		["one model twice", { models: [saved("a"), saved("a")] }],
+		["another model's id", { models: [saved("../a")] }],
 		["details missing", { models: [saved("a", { images: undefined })] }],
 	])("ignores a saved list with %s", async (_name, change) => {
 		const store = new InMemoryModelsStore();
@@ -162,6 +163,11 @@ describe("the model list", () => {
 		});
 		expect(model("staying")).not.toHaveProperty("rank");
 	});
+});
+
+it("reads a key with the line break of a hand-edited auth.json", async () => {
+	const { models } = await pi({ key: `${KEY}\n` });
+	expect((await models.getAuth(PROVIDER))?.auth.apiKey).toBe(KEY);
 });
 
 describe("signing in", () => {
@@ -203,14 +209,18 @@ describe("signing in", () => {
 		expect(asked).toEqual([]);
 	});
 
-	it("keeps the key where Ollama can't check it now, and says so", async () => {
+	it("asks whether to keep a key Ollama can't check now", async () => {
 		for (const answer of [new Response("", { status: 503 }), { something: "new" }]) {
-			fakeOllama({}, { "/api/balance": answer });
-			const { models, credentials } = await pi();
-			const { said, interaction } = typing(KEY);
-			await models.login(PROVIDER, "api_key", interaction);
-			expect(await credentials.read(PROVIDER)).toBeDefined();
-			expect(said.at(-1)).toContain("couldn't check it");
+			for (const choice of ["save", "cancel"]) {
+				fakeOllama({}, { "/api/balance": () => (answer instanceof Response ? answer.clone() : answer) });
+				const { models, credentials } = await pi();
+				const { interaction } = typing(KEY);
+				const prompt: AuthInteraction["prompt"] = async ({ type }) => (type === "select" ? choice : KEY);
+				const login = models.login(PROVIDER, "api_key", { ...interaction, prompt });
+				if (choice === "save") await login;
+				else await expect(login).rejects.toThrow("The key wasn't saved");
+				expect((await credentials.read(PROVIDER)) !== undefined).toBe(choice === "save");
+			}
 		}
 	});
 });

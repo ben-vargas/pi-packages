@@ -49,7 +49,8 @@ export async function requestOllamaCloud(path: string, { key, body, signal }: Ol
 		throw new Error("Ollama Cloud couldn't be reached");
 	}
 	if (!response.ok) {
-		await response.body?.cancel().catch(() => undefined);
+		// Not read, and not waited for.
+		void response.body?.cancel().catch(() => undefined);
 		throw new OllamaCloudHttpError(path.replace(/\?.*/, ""), response.status, retryAfterOf(response.headers));
 	}
 	try {

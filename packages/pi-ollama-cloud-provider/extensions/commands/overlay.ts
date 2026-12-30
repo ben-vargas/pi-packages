@@ -64,10 +64,8 @@ export function showPanel(
 	maxWidth: number,
 	make: (tui: TUI, theme: Theme, done: () => void) => Panel,
 ): Promise<void> {
-	let columns = maxWidth;
 	return ctx.ui.custom<void>(
 		(tui, theme, _keybindings, done) => {
-			columns = tui.terminal.columns;
 			const { title, subtitle, hint, body, onInput } = make(tui, theme, () => done(undefined));
 			const line = (color: "accent" | "muted") => new DynamicBorder((text: string) => theme.fg(color, text));
 			const container = new Container();
@@ -92,12 +90,8 @@ export function showPanel(
 		},
 		{
 			overlay: true,
-			overlayOptions: () => ({
-				width: Math.min(maxWidth, Math.max(40, columns - 2)),
-				maxHeight: "92%",
-				anchor: "center",
-				margin: 1,
-			}),
+			// No wider than the terminal: Pi sees to it, also as the terminal changes.
+			overlayOptions: { width: maxWidth, maxHeight: "92%", anchor: "center", margin: 1 },
 		},
 	);
 }

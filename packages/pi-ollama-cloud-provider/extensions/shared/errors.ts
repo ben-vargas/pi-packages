@@ -12,6 +12,9 @@ export interface ErrorHints {
 	readonly signIn: string;
 }
 
+/** Where 402 and 403 are mended. Pi never sends a request again whose error names billing, whatever else Ollama says. */
+const ACCOUNT = "Check your account and billing at https://ollama.com/settings";
+
 /** `text` (Pi's error text of a chat request with `key`), explained where people can do something, without the key. */
 export function explainChatError(text: string, key: string, { signIn }: ErrorHints): string {
 	const clean = withoutKey(text, key);
@@ -31,9 +34,9 @@ export function explainChatError(text: string, key: string, { signIn }: ErrorHin
 		case 401:
 			return `Ollama Cloud didn't accept your API key. ${signIn}`;
 		case 402:
-			return `Ollama Cloud needs payment for this: ${said ?? "your credits are used up, or your plan doesn't include this model"}. See https://ollama.com/settings`;
+			return `Ollama Cloud needs payment for this: ${said ?? "your credits are used up, or your plan doesn't include this model"}. ${ACCOUNT}`;
 		case 403:
-			return `Ollama Cloud refused this request: ${said ?? "your account or plan doesn't allow it"}. See https://ollama.com/settings`;
+			return `Ollama Cloud refused this request: ${said ?? "your account or plan doesn't allow it"}. ${ACCOUNT}`;
 		case 404:
 		case 410:
 			return `Ollama Cloud doesn't have this model any more: ${said ?? "it may have been retired"}. Choose another model.`;
@@ -44,9 +47,14 @@ export function explainChatError(text: string, key: string, { signIn }: ErrorHin
 	return refused && said !== undefined ? `${status}: ${said}` : clean;
 }
 
-/** Ollama's own sentence in an error's text: its `message` or `error`, without the reference it adds. */
+/**
+ * Ollama's own sentence in an error's text: its `message` or `error`, or the one quoted after the status, which is what
+ * is left of a plain `{"error":"…"}`. Without the reference it adds.
+ */
 function saidOf(text: string): string | undefined {
-	const quoted = /"(?:message|error)"\s*:\s*("(?:[^"\\]|\\.)*")/.exec(text)?.[1];
+	const quoted =
+		/"(?:message|error)"\s*:\s*("(?:[^"\\]|\\.)*")/.exec(text)?.[1] ??
+		/^\d{3}:?\s+("(?:[^"\\]|\\.)*")\s*$/.exec(text)?.[1];
 	if (quoted === undefined) return undefined;
 	try {
 		const said = String(JSON.parse(quoted))
@@ -64,6 +72,9 @@ const KEY_START = 12;
 /** `text` with `key`, also its cut-off start, and any bearer token taken out. */
 export function withoutKey(text: string, key: string): string {
 	const start = key.slice(0, KEY_START).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-	const clean = key.length < 8 ? text : text.replace(new RegExp(`${start}[\\w.~+/=-]*`, "g"), "[API key]");
+	const clean =
+		key.length < 8
+			? text
+			: text.replaceAll(key, "[API key]").replace(new RegExp(`${start}[\\w.~+/=-]*`, "g"), "[API key]");
 	return clean.replace(/\bBearer\s+[^\s"',}]+/gi, "Bearer [API key]");
 }
