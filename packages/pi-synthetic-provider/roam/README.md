@@ -58,9 +58,8 @@ If you added Synthetic as a compatible endpoint before, make this provider first
 
 ## Quota
 
-**Synthetic quota** opens beside a session's chat and shows what's left of your weekly credits and hourly searches, and when more comes back. Accounts on older plans see their own limits. Open it in any of these ways:
+**Synthetic quota** opens beside a session's chat and shows what's left of your weekly credits and hourly searches, and when more comes back. Accounts on older plans see their own limits. Open it in either of these ways:
 
-- Type `/synthetic-quota` in the message box, or pick it from the `/` list. It opens as soon as the command is complete, and nothing is sent to the agent.
 - Press ⌘K (Ctrl+K on Windows and Linux) and choose **Open Synthetic quota**.
 - Choose **+** (Add a view) next to the Chat tab, then **Synthetic quota**.
 

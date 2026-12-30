@@ -1,5 +1,5 @@
 // The Synthetic kind on the page: its title and icon, its Make step, status line and Settings;
-// the quota pane beside a session's chat with its commands; and the plugin's texts.
+// the quota pane beside a session's chat with its command; and the plugin's texts.
 
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { NeurologyIcon, thingPage } from "@earendil-works/pi-roam/v1/web";

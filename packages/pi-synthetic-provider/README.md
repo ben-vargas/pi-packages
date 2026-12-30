@@ -18,7 +18,7 @@ You install it separately in each app, and they share no settings or keys. Both 
 |---|---|---|
 | Needs | Pi 0.84.0 or later | Pi Roam 1.12 or a later 1.x version |
 | Refreshes models | At session start | Every four hours while in use, or when you choose **Refresh models** |
-| Quota | `/synthetic-quota` | `/synthetic-quota`, ⌘K or the **+** menu, beside the chat |
+| Quota | `/synthetic-quota` | Beside the chat, from ⌘K or the **+** menu |
 
 ## Pi CLI
 
@@ -106,9 +106,8 @@ Synthetic doesn't check the key when it lists models. If the first message fails
 
 Pick a Synthetic model in any session's model picker. To see the models, refresh the list or change the key, open the provider in Settings.
 
-To see what's left of your weekly credits and hourly searches, open **Synthetic quota** beside the chat in any of these ways:
+To see what's left of your weekly credits and hourly searches, open **Synthetic quota** beside the chat in either of these ways:
 
-- Type `/synthetic-quota` in the message box. It opens as soon as the command is complete, and nothing is sent.
 - Press ⌘K (Ctrl+K on Windows and Linux) and choose **Open Synthetic quota**.
 - Choose **+** (Add a view) next to the Chat tab, then **Synthetic quota**.
 

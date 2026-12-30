@@ -11,10 +11,9 @@ export const messages = syntheticPlugin.messages({
 		signInNeeded: "Sign-in required",
 		signInAgain: "Sign in again",
 		finishSignIn: "Finish signing in first.",
-		// The quota pane, its command and its `/` entry.
+		// The quota pane and its command.
 		quota: "Synthetic quota",
 		openQuota: "Open Synthetic quota",
-		quotaHint: "Show what's left of your Synthetic quota",
 		loading: "Loading…",
 		weekly: "Weekly credits",
 		fiveHours: "5-hour limit",
@@ -55,7 +54,6 @@ export const messages = syntheticPlugin.messages({
 		finishSignIn: "Schließe zuerst die Anmeldung ab.",
 		quota: "Synthetic-Kontingent",
 		openQuota: "Synthetic-Kontingent öffnen",
-		quotaHint: "Zeigt, was von deinem Synthetic-Kontingent übrig ist",
 		loading: "Wird geladen …",
 		weekly: "Wochenguthaben",
 		fiveHours: "5-Stunden-Limit",

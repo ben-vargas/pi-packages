@@ -1,5 +1,5 @@
-// The quota pane in the whole app: opened by each of its three ways beside a session's chat, on a desktop and on a
-// phone. A full page, since the "+" menu, the command menu and the composer are the app's. Runs with
+// The quota pane in the whole app: opened from the "+" menu and the command menu beside a session's chat, on a
+// desktop and on a phone. A full page, since both menus are the app's. Runs with
 // `PI_ROAM_BROWSER_TESTS=1`; `PI_ROAM_SHOTS=<folder>` with it saves screenshots.
 
 import assert from "node:assert/strict";
@@ -77,60 +77,35 @@ async function opened(browser: Browser) {
 	}
 	assert.ok(!said.includes(KEY));
 }
-/** Nothing of the command stayed in the composer, and nothing was sent. */
-const field = (browser: Browser) =>
-	browser.evaluate<string>(`document.querySelector("${FIELD}").innerText.replace(/[\\u200b\\ufeff]/g, "").trim()`);
-
 for (const [name, viewport] of [
 	["desktop", DESKTOP],
 	["phone", PHONE],
 ] as const) {
-	it(`opens from the composer's / list and by the whole command, ${name}`, { skip: BROWSER_SKIP }, async () => {
+	it(`opens from the + menu and the command menu, ${name}`, { skip: BROWSER_SKIP }, async () => {
 		const { page, browser, fresh } = await app(viewport);
 		try {
 			await fresh();
-			await browser.click(FIELD);
-			await type(browser, "/synth");
-			await browser.wait("document.body.innerText.includes('left of your Synthetic quota')");
-			await shot(browser, `quota-list-${name}`);
-			await press(browser, "Enter", "Enter", 13);
+			await browser.click("button[aria-label='Add a view']");
+			const item =
+				"[...document.querySelectorAll('[role=menuitem]')].find((one) => one.textContent.trim() === 'Synthetic quota')";
+			await browser.wait(`${item} !== undefined`);
+			await browser.evaluate(`${item}.click()`);
 			await opened(browser);
 			await shot(browser, `quota-${name}`);
 			await fresh();
 			await browser.click(FIELD);
-			await type(browser, "/synthetic-quota");
+			await press(browser, "k", "KeyK", 75, process.platform === "darwin" ? 4 : 2);
+			await browser.wait("document.activeElement?.matches('input') === true");
+			await type(browser, "open synthetic quota");
+			await browser.wait(
+				"document.querySelector('[role=option]')?.textContent.includes('Open Synthetic quota') === true",
+			);
+			await shot(browser, `quota-command-menu-${name}`);
+			await press(browser, "Enter", "Enter", 13);
 			await opened(browser);
-			if (viewport === DESKTOP) assert.equal(await field(browser), "", "the command is taken out");
 			assert.deepEqual(browser.errors, []);
 		} finally {
 			await page.close(context);
 		}
 	});
 }
-
-it("opens from the + menu and the command menu", { skip: BROWSER_SKIP }, async () => {
-	const { page, browser, fresh } = await app(DESKTOP);
-	try {
-		await fresh();
-		await browser.click("button[aria-label='Add a view']");
-		const item =
-			"[...document.querySelectorAll('[data-open] [role=menuitem], [role=menuitem]')].find((one) => one.textContent.trim() === 'Synthetic quota')";
-		await browser.wait(`${item} !== undefined`);
-		await browser.evaluate(`${item}.click()`);
-		await opened(browser);
-		await fresh();
-		await browser.click(FIELD);
-		await press(browser, "k", "KeyK", 75, process.platform === "darwin" ? 4 : 2);
-		await browser.wait("document.activeElement?.matches('input') === true");
-		await type(browser, "open synthetic quota");
-		await browser.wait(
-			"document.querySelector('[role=option]')?.textContent.includes('Open Synthetic quota') === true",
-		);
-		await shot(browser, "quota-command-menu");
-		await press(browser, "Enter", "Enter", 13);
-		await opened(browser);
-		assert.deepEqual(browser.errors, []);
-	} finally {
-		await page.close(context);
-	}
-});
