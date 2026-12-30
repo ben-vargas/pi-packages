@@ -27,7 +27,6 @@ describe("the pricing page", () => {
 					["new-model (Off-Peak)", "$0.15", "$0.003", "$0.60"],
 					["plain", "$1", "–", "$2.50"],
 					["clef", "$0.24", "–", "–"],
-					["odd", "free", "$1", "$2"],
 					["lone (Off-Peak)", "$1", "$1", "$1"],
 				]),
 			),
@@ -55,7 +54,17 @@ describe("the pricing page", () => {
 		expect(() => pricesOn("<html>nothing</html>")).toThrow("has changed");
 		expect(() => pricesOn(pricingPage(rows, ["Model", "Output", "Cached input", "Input"]))).toThrow("has changed");
 		expect(() => pricesOn(pricingPage(rows) + pricingPage(rows))).toThrow("has changed");
-		expect(() => pricesOn(pricingPage([...rows, ...rows]))).toThrow("twice");
+		expect(() => pricesOn(pricingPage([...rows, ...rows]))).toThrow("has changed");
+		expect(() => pricesOn(pricingPage([]))).toThrow("has changed");
+		expect(() => pricesOn(pricingPage([...rows, ["b", "$3/1M", "$1", "$2"]]))).toThrow("has changed");
+		expect(() => pricesOn(pricingPage([...rows, ["a (Off-Peak)", "half", "$1", "$2"]]))).toThrow("has changed");
+		expect(() => pricesOn(pricingPage(rows).replace("per million", "per thousand"))).toThrow("has changed");
+	});
+
+	it("reads that table only: no other one, and nothing commented out", () => {
+		const other = "<table><tr><td>b</td><td>$1</td><td>$1</td><td>$1</td></tr></table>";
+		const hidden = `<!--${pricingPage([["c", "$1", "$1", "$1"]])}-->`;
+		expect(Object.keys(pricesOn(other + hidden + pricingPage([["a", "$2", "$1", "$2"]])))).toEqual(["a"]);
 	});
 });
 
@@ -104,7 +113,38 @@ describe("a model the facts have no price of", () => {
 		}
 	});
 
-	it("doesn't hold the list up when the page never answers", async () => {
+	it("doesn't wait long for a page that never answers", async () => {
+		const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation(() => AbortSignal.abort());
+		try {
+			fakeOllama({ "new-model": details() }, { "/pricing": () => new Promise(() => {}) });
+			expect((await fetchLiveModels(signal())).map(({ id }) => id)).toEqual(["new-model"]);
+			expect(timeout).toHaveBeenCalledWith(4000);
+		} finally {
+			timeout.mockRestore();
+		}
+	});
+
+	it("takes its own row before its family's, and its family's only where that is no other model", async () => {
+		const rows = [
+			["gemma4", "$1", "$1", "$1"],
+			["gemma4:lite", "$9", "$9", "$9"],
+			["glm-5.4", "$2", "$2", "$2"],
+			["fresh", "$5", "$5", "$5"],
+			["fresh (Off-Peak)", "$4", "$4", "$4"],
+		];
+		fakeOllama(
+			{ "gemma4:lite": details(), "gemma4:70b": details(), "glm-5.4:lite": details(), "fresh:12b": details() },
+			{ "/pricing": html(pricingPage(rows)) },
+		);
+		const models = await fetchLiveModels(signal());
+		const cost = Object.fromEntries(models.map((one) => [one.id, modelOf(one).cost.input]));
+		expect(cost).toEqual({ "gemma4:lite": 9, "gemma4:70b": 1, "glm-5.4:lite": 0, "fresh:12b": 5 });
+		const fresh = modelOf(models.find(({ id }) => id === "fresh:12b") as LiveModel);
+		expect(pricedAt(fresh, QUIET).cost.input).toBe(4);
+		expect(pricedAt(fresh, PEAK).cost.input).toBe(5);
+	});
+
+	it("doesn't hold the list up when its caller's time is over", async () => {
 		const deadline = new AbortController();
 		fakeOllama(
 			{ "new-model": details() },
@@ -122,6 +162,8 @@ describe("a model the facts have no price of", () => {
 		const row = { id: "a", contextWindow: 1, images: false, reasons: false };
 		const offPeak = { input: 1, output: 1, cacheRead: 0 };
 		expect(savedModels([{ ...row, price: { ...priced, offPeak } }])?.[0]?.price).toEqual({ ...priced, offPeak });
+		const damaged = { ...priced, offPeak: { input: 1 } };
+		expect(savedModels([{ ...row, price: damaged }])?.[0]?.price).toEqual(priced);
 		for (const price of [1, {}, { ...priced, input: "3" }, { ...priced, output: -1 }]) {
 			expect(savedModels([{ ...row, price }])).toEqual([row]);
 		}
@@ -154,6 +196,9 @@ describe("off-peak prices", () => {
 		expect(pricedAt(model, QUIET).id).toBe(id);
 		const own = { ...model, cost: { ...model.cost, input: 7 } };
 		expect(pricedAt(own, QUIET)).toBe(own);
+		const tiers = [{ inputTokensAbove: 1, input: 3, output: 3, cacheRead: 3, cacheWrite: 3 }];
+		const tiered = { ...model, cost: { ...model.cost, tiers } };
+		expect(pricedAt(tiered, QUIET)).toBe(tiered);
 		const other = modelOf(FACTS.models.find((one) => one.id === "glm-5.4") as LiveModel);
 		expect(pricedAt(other, QUIET)).toBe(other);
 	});

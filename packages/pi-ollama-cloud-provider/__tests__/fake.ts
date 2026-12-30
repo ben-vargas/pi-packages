@@ -24,7 +24,7 @@ export function details(fields: Record<string, unknown> = {}, context = 262_144)
 export function pricingPage(rows: string[][], head = ["Model", "Input", "Cached input", "Output"]): string {
 	const row = (cells: string[], tag: string) =>
 		`<tr class="x">\n${cells.map((cell) => `<${tag} class="y"><span>${cell}</span>\n</${tag}>`).join("")}</tr>`;
-	return `<!doctype html><p>Off-peak prices apply outside 12:00–18:00 UTC on
+	return `<!doctype html><p>Prices are per million tokens. Off-peak prices apply outside 12:00–18:00 UTC on
 		weekdays and all day on weekends.</p><table><thead>${row(head, "th")}</thead><tbody>${rows.map((one) => row(one, "td")).join("")}</tbody></table>`;
 }
 

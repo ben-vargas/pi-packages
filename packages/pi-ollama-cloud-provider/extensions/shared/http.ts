@@ -33,9 +33,24 @@ export async function requestOllamaCloud(path: string, request: OllamaCloudReque
 	return ask(path, "application/json", request, (response) => response.json());
 }
 
-/** The page of Ollama's website at `path`. It gets no key. Throws as `requestOllamaCloud` does. */
-export async function readOllamaPage(path: string, signal: AbortSignal): Promise<string> {
-	return ask(path, "text/html", { signal }, (response) => response.text());
+/** The page of Ollama's website at `path`, of at most `longest` bytes. It gets no key. Throws as `requestOllamaCloud` does. */
+export async function readOllamaPage(path: string, signal: AbortSignal, longest: number): Promise<string> {
+	return ask(path, "text/html", { signal }, async ({ body }) => {
+		const decoder = new TextDecoder();
+		const reader = body?.getReader();
+		let text = "";
+		for (let size = 0; reader !== undefined; ) {
+			const { done, value } = await reader.read();
+			if (done) break;
+			size += value.byteLength;
+			if (size > longest) {
+				void reader.cancel().catch(() => undefined);
+				throw new Error("too long");
+			}
+			text += decoder.decode(value, { stream: true });
+		}
+		return text + decoder.decode();
+	});
 }
 
 async function ask<T>(

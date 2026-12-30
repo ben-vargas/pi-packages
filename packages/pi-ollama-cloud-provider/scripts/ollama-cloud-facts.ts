@@ -50,6 +50,8 @@ export const FACTS: OllamaCloudFacts = ${JSON.stringify(facts, null, "\t")};
 `,
 );
 console.log(`${models.length} models, ${Object.keys(prices).length} prices. ${before === "" ? "New file" : "Updated"}: ${FILE}`);
+const discounted = Object.keys(prices).filter((name) => prices[name]?.offPeak !== undefined);
+console.log(`Check against the page: off-peak prices for ${discounted.join(", ")}.`);
 console.log("Now run: npx biome check --write packages/pi-ollama-cloud-provider");
 
 /** The pricing page's prices of `names`. */

@@ -210,7 +210,7 @@ describe("an Ollama Cloud login's models", () => {
 		ollama.models = { "newer-model": details() };
 		ollama.pricing = () =>
 			new Response(
-				"<table><tr><th>Model</th><th>Input</th><th>Cached input</th><th>Output</th></tr><tr><td>newer-model</td><td>$3</td><td>$1</td><td>$4</td></tr></table>",
+				"Prices are per million tokens.<table><tr><th>Model</th><th>Input</th><th>Cached input</th><th>Output</th></tr><tr><td>newer-model</td><td>$3</td><td>$1</td><td>$4</td></tr></table>",
 			);
 		try {
 			for (let turn = 0; turn < 2; turn++) {
@@ -224,6 +224,8 @@ describe("an Ollama Cloud login's models", () => {
 						},
 						within("the list", context),
 					);
+					// Then only the saved list can have it.
+					ollama.pricing = () => 404;
 				});
 			}
 		} finally {

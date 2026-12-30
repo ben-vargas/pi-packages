@@ -1,5 +1,5 @@
-// Ollama Cloud's models as this plugin offers them. What is saved is what Ollama said of each (`LiveModel`), and a price
-// only where this version has none; its output limit, other prices, compat flags and address are this version's own, put
+// Ollama Cloud's models as this plugin offers them. What is saved is what Ollama said of each (`LiveModel`), and what
+// one newer than this version costs; its output limit, other prices, compat flags and address are this version's own, put
 // on each time (`offeredModels`), so an update of the plugin counts at once.
 
 import type { JsonValue, Model } from "@earendil-works/pi-roam/v1";
@@ -12,7 +12,7 @@ import { OLLAMA_CLOUD_TYPE } from "./contract.ts";
 const API = "openai-completions";
 
 /** What a saved `LiveModel` holds: raise it when that changes. A list of another number is fetched again, not migrated. */
-export const LIST_FORMAT = 2;
+export const LIST_FORMAT = 1;
 
 /** Models as the kind offers them: their summaries, and each one's definition as plain JSON by its id. */
 export type OfferedModels = {

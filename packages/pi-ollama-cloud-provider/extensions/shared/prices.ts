@@ -20,6 +20,9 @@ export interface OllamaCloudPrice extends OllamaCloudRates {
 /** The pricing page is about 65 KB: a far longer one is something else. */
 const LONGEST_PAGE = 2_000_000;
 
+/** What the page's numbers are, in its words. */
+const UNIT = "Prices are per million tokens.";
+
 /** The hours `isOffPeak` knows, as the pricing page says them: where it says others, its off-peak rates aren't used. */
 const OFF_PEAK_HOURS = "Off-peak prices apply outside 12:00–18:00 UTC on weekdays and all day on weekends.";
 
@@ -33,40 +36,48 @@ export function isOffPeak(at: number): boolean {
 
 /** The prices on Ollama's page now, by its names: a model's, or its family's. */
 export async function fetchPrices(signal: AbortSignal): Promise<Record<string, OllamaCloudPrice>> {
-	const page = await readOllamaPage("/pricing", signal);
-	if (page.length > LONGEST_PAGE) throw new Error("Ollama Cloud's pricing page couldn't be read");
-	return pricesOn(page);
+	return pricesOn(await readOllamaPage("/pricing", signal, LONGEST_PAGE));
 }
 
 /**
- * The prices on `page`. Throws where its table isn't the one this knows, so that no number is taken for another. A row
- * without a price for both input and output is left out.
+ * The prices on `page`. Throws where anything of it isn't as this knows it, so that no number is taken for another. Only a
+ * row with a dash for input or output, of something that is no chat model, is left out.
  */
 export function pricesOn(page: string): Record<string, OllamaCloudPrice> {
-	const rows = [...page.matchAll(/<tr\b[^>]*>(.*?)<\/tr>/gs)].map(([, row = ""]) =>
-		[...row.matchAll(/<t[dh]\b[^>]*>(.*?)<\/t[dh]>/gs)].map(([, cell = ""]) => textOf(cell)),
-	);
-	const heads = rows.filter(([first]) => first === "Model");
-	if (heads.length !== 1 || heads[0]?.join("|") !== "Model|Input|Cached input|Output") {
-		throw new Error("Ollama Cloud's pricing table has changed");
-	}
+	const html = page.replace(/<!--.*?-->/gs, "");
+	const words = textOf(html);
+	const tables = [...html.matchAll(/<table\b[^>]*>(.*?)<\/table>/gs)]
+		.map(([, table = ""]) =>
+			[...table.matchAll(/<tr\b[^>]*>(.*?)<\/tr>/gs)].map(([, row = ""]) =>
+				[...row.matchAll(/<t[dh]\b[^>]*>(.*?)<\/t[dh]>/gs)].map(([, cell = ""]) => textOf(cell)),
+			),
+		)
+		.filter(([head]) => head?.join("|") === "Model|Input|Cached input|Output");
+	const [table] = tables;
+	if (table === undefined || tables.length > 1 || !words.includes(UNIT)) throw changed();
 	const rates = new Map<string, OllamaCloudRates>();
-	for (const [name = "", ...amounts] of rows) {
+	for (const [name = "", ...amounts] of table.slice(1)) {
 		const [input, cached, output] = amounts.map(amountOf);
-		if (amounts.length !== 3 || typeof input !== "number" || typeof output !== "number" || cached === undefined)
-			continue;
-		if (rates.has(name)) throw new Error("Ollama Cloud's pricing table names a model twice");
+		if (amounts.length !== 3 || input === undefined || cached === undefined || output === undefined) throw changed();
+		if (rates.has(name)) throw changed();
+		if (input === null || output === null) continue;
 		// No price of its own for cached input: it costs what other input does.
 		rates.set(name, { input, output, cacheRead: cached ?? input });
 	}
-	const hoursKnown = textOf(page).includes(OFF_PEAK_HOURS);
+	if (rates.size === 0) throw changed();
+	const hoursKnown = words.includes(OFF_PEAK_HOURS);
 	const prices: [string, OllamaCloudPrice][] = [];
 	for (const [name, regular] of rates) {
+		// "deepseek-v4.1-flash (Off-Peak)" is no model's name.
 		if (/\s/.test(name)) continue;
 		const offPeak = hoursKnown ? rates.get(`${name} (Off-Peak)`) : undefined;
 		prices.push([name, { ...regular, ...(offPeak === undefined ? {} : { offPeak }) }]);
 	}
 	return Object.fromEntries(prices);
+}
+
+function changed(): Error {
+	return new Error("Ollama Cloud's pricing page has changed");
 }
 
 /** A price saved as JSON, read back; `undefined` where it isn't one. */

@@ -33,7 +33,7 @@ export interface LiveModel {
 	readonly thinking?: readonly (string | boolean)[] | undefined;
 	/** When Ollama removes it (ISO 8601). */
 	readonly retiresOn?: string | undefined;
-	/** What it costs, for a model `facts.generated.ts` has no price of. */
+	/** What it costs, for a model newer than `facts.generated.ts`. */
 	readonly price?: OllamaCloudPrice | undefined;
 }
 
@@ -103,7 +103,7 @@ export type OllamaCloudCompat = typeof OLLAMA_CLOUD_COMPAT & {
  * fails the whole read, so a list is never saved with models missing by accident. A model whose context size Ollama
  * doesn't say is as it was in `previous`, the list so far; a new one is left out, so it can't hold up all the others.
  *
- * Only where the facts have no price of a model is the pricing page read too. The list never fails for it.
+ * Only for a model the facts don't know is the pricing page read too. The list never fails for it.
  */
 export async function fetchLiveModels(signal: AbortSignal, previous: readonly LiveModel[] = []): Promise<LiveModel[]> {
 	const listed = await requestOllamaCloud("/api/tags", { signal });
@@ -151,23 +151,22 @@ export async function fetchLiveModels(signal: AbortSignal, previous: readonly Li
 	return withPrices(models, signal, previous);
 }
 
-/** `models`, those the facts have no price of with the pricing page's; as in `previous` where it can't be read now. */
+/** `models`, those newer than the facts with the pricing page's price; as in `previous` where that can't be had now. */
 async function withPrices(
 	models: LiveModel[],
 	signal: AbortSignal,
 	previous: readonly LiveModel[],
 ): Promise<LiveModel[]> {
-	const unpriced = new Set(models.filter(({ id }) => priceOf({ id }) === undefined).map(({ id }) => id));
-	if (unpriced.size === 0) return models;
+	const inFacts = isKnown(FACTS);
+	if (models.every(({ id }) => inFacts(id))) return models;
 	const prices = await fetchPrices(AbortSignal.any([signal, AbortSignal.timeout(PRICES_MS)])).catch(() => undefined);
 	const ids = new Set(models.map(({ id }) => id));
 	return models.map((model) => {
-		if (!unpriced.has(model.id)) return model;
+		if (inFacts(model.id)) return model;
 		const { price: _, ...rest } = model;
 		const price =
-			prices === undefined
-				? previous.find(({ id }) => id === model.id)?.price
-				: known(prices, model.id, (name) => ids.has(name));
+			known(prices ?? {}, model.id, (name) => ids.has(name) || inFacts(name)) ??
+			previous.find(({ id }) => id === model.id)?.price;
 		return price === undefined ? rest : { ...rest, price };
 	});
 }
@@ -280,16 +279,19 @@ export function pricedAt<M extends { cost: Cost }>(model: M, at = Date.now()): M
 	const { offPeak } = model as Pick<OllamaCloudModel, "offPeak">;
 	if (offPeak === undefined || !isOffPeak(at)) return model;
 	const { regular, cost } = offPeak;
-	const own = (["input", "output", "cacheRead", "cacheWrite"] as const).some((one) => model.cost[one] !== regular[one]);
+	// Theirs may also have more than these four, such as other rates for long requests.
+	const own = Object.entries(model.cost).some(([one, rate]) => rate !== regular[one as keyof Cost]);
 	return own ? model : { ...model, cost };
 }
 
-/** What a model costs: by the facts, else as it was looked up; `undefined` where neither says. */
+/** What a model costs: by the facts where they know it, else as it was looked up, else as its family; `undefined`: not known. */
 export function priceOf(
 	{ id, price }: Pick<LiveModel, "id" | "price">,
 	facts: OllamaCloudFacts = FACTS,
 ): OllamaCloudPrice | undefined {
-	return known(facts.prices, id, isKnown(facts)) ?? price;
+	const inFacts = isKnown(facts);
+	const own = known(facts.prices, id, inFacts);
+	return inFacts(id) ? (own ?? price) : (price ?? own);
 }
 
 function isKnown(facts: OllamaCloudFacts): (name: string) => boolean {

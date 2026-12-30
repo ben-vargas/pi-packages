@@ -9,7 +9,7 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ollamaCloudProvider, PROVIDER } from "../extensions/provider.ts";
 import { FACTS } from "../extensions/shared/facts.generated.ts";
-import { type Answer, details, fakeOllama } from "./fake.ts";
+import { type Answer, details, fakeOllama, pricingPage } from "./fake.ts";
 
 afterEach(() => {
 	vi.unstubAllGlobals();
@@ -87,6 +87,18 @@ describe("the model list", () => {
 		const next = await pi({ store });
 		await next.models.refresh({ allowNetwork: false });
 		expect(next.ids()).toEqual(["new-model"]);
+	});
+
+	it("keeps a newer model's price with the list, for the next start", async () => {
+		const page = pricingPage([["new-model", "$3", "$1", "$4"]]);
+		fakeOllama({ "new-model": details() }, { "/pricing": () => new Response(page) });
+		const first = await pi({ key: KEY });
+		await first.models.refresh();
+		expect(first.model("new-model").cost).toMatchObject({ input: 3, output: 4, cacheRead: 1 });
+		fakeOllama({});
+		const next = await pi({ store: first.store });
+		await next.models.refresh({ allowNetwork: false });
+		expect(next.model("new-model").cost).toMatchObject({ input: 3, output: 4, cacheRead: 1 });
 	});
 
 	it("keeps the last list when a refresh fails, and says why", async () => {

@@ -3,7 +3,7 @@
  *
  * Models come from Pi's saved list, or the one shipped with this package until there is one, so nothing waits for the
  * network when Pi starts. Pi asks for a new list later, and only once a key is set. What the saved list holds is what
- * Ollama said of its models, and a price only where this version has none. Output limits, other prices and compatibility
+ * Ollama said of its models, and what one newer than this version costs. Output limits, other prices and compatibility
  * flags are always this version's own (`shared/catalog.ts`), so an update of the package counts at once.
  */
 
@@ -44,7 +44,7 @@ const FRESH_MS = 4 * 60 * 60 * 1000;
 const REFRESH_MS = 12_000;
 
 /** What the saved list's models hold (`savedLive`): raise it when that changes. A list of another format is ignored. */
-const LIST_FORMAT = "ollama-cloud/2";
+const LIST_FORMAT = "ollama-cloud/1";
 
 const HINTS = {
 	signIn: `Run /login ${PROVIDER} to enter a new one, or correct ${API_KEY_VARIABLE}.`,

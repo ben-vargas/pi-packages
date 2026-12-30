@@ -49,7 +49,7 @@ export function registerModelsCommand(pi: ExtensionAPI, provider: OllamaCloudPro
 				const list = new SelectList(
 					items,
 					// What the details (8), a blank row, one of scrolling and one of trouble leave.
-					Math.max(2, Math.min(items.length, bodyRows(tui.terminal.rows) - 11)),
+					Math.max(1, Math.min(items.length, bodyRows(tui.terminal.rows) - 11)),
 					{
 						selectedPrefix: (text) => theme.fg("accent", text),
 						selectedText: (text) => theme.fg("accent", text),
