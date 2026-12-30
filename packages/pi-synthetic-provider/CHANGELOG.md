@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-30
+
+### Changed
+- The Pi Roam plugin now starts switched off. If Synthetic's models are missing in Pi Roam after this update, switch it on. See [its changelog](./roam/CHANGELOG.md). Nothing changes in the Pi CLI.
+
 ## [1.5.0] - 2026-12-29
 
 ### Added

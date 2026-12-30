@@ -2,7 +2,7 @@
 
 The Pi Roam plugin's changes. It shares its version with the package, whose Pi CLI extension has a [changelog of its own](https://github.com/ben-vargas/pi-packages/blob/main/packages/pi-ollama-cloud-provider/CHANGELOG.md).
 
-## [Unreleased]
+## [1.0.0]
 
 ### Added
 

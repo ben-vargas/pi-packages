@@ -72,13 +72,15 @@ See [Pi CLI details](#pi-cli-details) for how models are found when Synthetic ca
 
 ### Install
 
+Since 1.6.0, Synthetic starts switched off in Pi Roam, however you install it.
+
 **In the Mac app**, open the Plugins page, choose **Add plugin** and enter:
 
 ```text
 git:github.com/ben-vargas/pi-packages@main
 ```
 
-This needs Git and npm on your Mac. It installs every Pi Roam plugin in this repository, now and in later updates. You can switch off the ones you don't want on the Plugins page.
+This needs Git and npm on your Mac. It installs every Pi Roam plugin in this repository. Then switch on **Synthetic**.
 
 **To install only this plugin**, use your own npm:
 
@@ -86,13 +88,16 @@ This needs Git and npm on your Mac. It installs every Pi Roam plugin in this rep
 npm install --prefix ~/pi-plugins --omit=peer @benvargas/pi-synthetic-provider
 ```
 
-Then choose **Add plugin** and enter `~/pi-plugins/node_modules/@benvargas/pi-synthetic-provider`.
+Then choose **Add plugin**, enter `~/pi-plugins/node_modules/@benvargas/pi-synthetic-provider`, and switch it on.
 
 **If you run Pi Roam on your own Node, with npm**, it can install the package itself. The desktop apps [can't do this yet](https://github.com/earendil-works/pi/issues/13504).
 
 ```bash
 pi-roam plugin install npm:@benvargas/pi-synthetic-provider
+pi-roam plugin on benvargas.synthetic
 ```
+
+**Are Synthetic's models gone after an update?** Version 1.6.0 turned the plugin off for everyone who had left it at its default. Switch it on again on the Plugins page: your login is kept.
 
 ### Add your API key
 
@@ -117,9 +122,9 @@ Your key is encrypted in Pi's vault. It isn't shown to people or agents, and it'
 
 ### Update or remove
 
-Pi Roam shows updates for a Git source on the Plugins page. If you installed with npm, run the same command with `@latest` after the package's name, then choose **Apply** on the Plugins page.
+Pi Roam shows updates on the Plugins page. If you installed it into a folder with your own npm, run the same command with `@latest` after the package's name instead, then choose **Apply** on the Plugins page.
 
-To remove it, delete the Synthetic provider in Settings, then remove its source on the Plugins page.
+To remove it, delete the Synthetic provider in Settings, then open **Synthetic** on the Plugins page and remove its source. If you installed the whole repository, that removes its other plugins too, so switch off **Synthetic** instead.
 
 More detail is in the [plugin's own README](https://github.com/ben-vargas/pi-packages/tree/main/packages/pi-synthetic-provider/roam#readme).
 

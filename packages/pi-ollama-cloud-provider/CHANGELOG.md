@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-30
+
 ### Added
 - Ollama Cloud as a model provider for Pi, with a live model list, each model's own reasoning levels, output limits, prices and retirement dates.
 - `/login ollama-cloud`, which checks the key as you enter it.
