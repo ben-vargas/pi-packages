@@ -156,7 +156,7 @@ Ollama's API can also search the web and read web pages, PDFs included. This pac
 }
 ```
 
-Pi reads it when it starts, or when you run `/reload`. Without the file, web search is off.
+Pi reads it when it starts, or when you run `/reload`, so sessions already open elsewhere keep what they had. Without the file, web search is off.
 
 **In Pi Roam,** the switch applies wherever the provider does. Only people who can manage the provider can change it. The file above has no effect there.
 

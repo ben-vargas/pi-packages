@@ -104,6 +104,24 @@ describe("a page", () => {
 		await expect(reader.read(KEY, { url: "https://a.example/x", from: 10 ** 9 })).rejects.toThrow("has only");
 	});
 
+	it("stays short whatever its title and links are", async () => {
+		const long = "x".repeat(100_000);
+		asks({
+			"/api/web_search": {
+				results: [{ title: long, url: "https://a.example/", content: "" }, { url: `https://${long}` }],
+			},
+			"/api/web_fetch": {
+				title: long,
+				content: "text",
+				links: [`https://${long}`, 7, ...Array(99).fill("https://b.example/")],
+			},
+		});
+		expect(resultsText(await web().search(KEY, { query: "pi" })).length).toBeLessThan(500);
+		const read = await web().read(KEY, { url: "https://a.example/" });
+		expect(read.links.length).toBe(50);
+		expect(pageText(read).length).toBeLessThan(2_000);
+	});
+
 	it("is read again after ten minutes, and only the last ten are kept", async () => {
 		vi.useFakeTimers({ toFake: ["Date"] });
 		const asked = asks({ "/api/web_fetch": page("text") });
@@ -149,11 +167,12 @@ describe("/ollama-cloud-web-search", () => {
 
 	type Tool = {
 		name: string;
+		exposure: string;
 		execute: (id: string, args: object, signal: undefined, update: undefined, ctx: object) => Promise<object>;
 	};
 
 	/** A Pi starting with the extension: its tools, the active ones, and what it said. */
-	function start(key: string | undefined = KEY) {
+	function start(key: string | undefined = KEY, allowed = (_name: string) => true) {
 		const tools = new Map<string, Tool>();
 		let active = ["read"];
 		let command: ((args: string, ctx: object) => Promise<void>) | undefined;
@@ -161,10 +180,11 @@ describe("/ollama-cloud-web-search", () => {
 		registerWebTools({
 			registerTool: (tool: Tool) => {
 				tools.set(tool.name, tool);
-				active.push(tool.name);
+				if (tool.exposure === "direct" && allowed(tool.name) && !active.includes(tool.name)) active.push(tool.name);
 			},
 			getActiveTools: () => [...active],
-			setActiveTools: (names: string[]) => (active = names),
+			setActiveTools: (names: string[]) =>
+				(active = names.filter((name) => tools.get(name)?.exposure !== "hidden" && allowed(name))),
 			registerCommand: (_name: string, { handler }: { handler: typeof command }) => (command = handler),
 		} as unknown as ExtensionAPI);
 		const ctx = {
@@ -195,7 +215,8 @@ describe("/ollama-cloud-web-search", () => {
 		expect(next.active()).toEqual(both);
 		await next.run("off");
 		expect(next.active()).toEqual(["read"]);
-		await expect(next.call("ollama_web_search", { query: "pi" })).rejects.toThrow("are off");
+		await expect(next.call("ollama_web_search", { query: "pi" })).rejects.toThrow("is off");
+		expect(next.tools.get("ollama_web_search")?.exposure).toBe("hidden");
 		expect(start().tools.size).toBe(0);
 		await next.run("on");
 		expect(next.active()).toEqual(both);
@@ -221,6 +242,24 @@ describe("/ollama-cloud-web-search", () => {
 		await without.run("on");
 		expect(without.said.at(-1)).toEqual(["warning", expect.stringContaining("needs an API key")]);
 		await expect(without.call("ollama_web_search", { query: "pi" })).rejects.toThrow("/login ollama-cloud");
+	});
+
+	it("doesn't search once turned off while it looks for the key", async () => {
+		const asked = asks({ "/api/web_search": { results: [] } });
+		const pi = start();
+		await pi.run("on");
+		const call = pi.call("ollama_web_search", { query: "pi" });
+		await pi.run("off");
+		await expect(call).rejects.toThrow("is off");
+		expect(asked).toEqual([]);
+	});
+
+	it("says when this session leaves the tools out", async () => {
+		const pi = start(KEY, (name) => name === "read");
+		await pi.run("on");
+		expect(pi.said.at(-1)).toEqual(["warning", expect.stringContaining("--tools")]);
+		await pi.run("");
+		expect(pi.said.at(-1)?.[1]).toContain("on, but not in this session");
 	});
 
 	it("keeps what else is in its file, and leaves one it can't read alone", async () => {

@@ -21,6 +21,9 @@ export const PAGE_LENGTH = 20_000;
 export const LONGEST_QUERY = 1_000;
 export const LONGEST_URL = 4_000;
 
+/** A title is cut to this; a page's links are its first ones, those longer than this left out. */
+const LONGEST_TITLE = 300;
+const LONGEST_LINK = 500;
 const MOST_LINKS = 50;
 const TIMEOUT_MS = 30_000;
 
@@ -79,12 +82,12 @@ export class OllamaWeb {
 		if (!isRecord(answer) || !Array.isArray(answer.results))
 			throw new Error("Ollama's search results couldn't be read");
 		return (answer.results as unknown[]).slice(0, wanted).flatMap((row) => {
-			if (!isRecord(row) || typeof row.url !== "string") return [];
+			if (!isRecord(row) || typeof row.url !== "string" || row.url.length > LONGEST_URL) return [];
 			const whole = textOf(row.content, key);
 			const text = part(whole, 0, RESULT_LENGTH);
 			return [
 				{
-					title: textOf(row.title, key),
+					title: titleOf(row.title, key),
 					url: withoutKey(row.url, key),
 					text,
 					more: text.length < whole.length,
@@ -122,10 +125,12 @@ export class OllamaWeb {
 		if (kept !== undefined) return kept;
 		const answer = await this.#ask("/api/web_fetch", key, { url }, signal);
 		if (!isRecord(answer) || typeof answer.content !== "string") throw new Error("Ollama couldn't read this page");
-		const links = Array.isArray(answer.links) ? answer.links.filter((link) => typeof link === "string") : [];
+		const links = (Array.isArray(answer.links) ? (answer.links as unknown[]) : []).filter(
+			(link) => typeof link === "string" && link.length <= LONGEST_LINK,
+		) as string[];
 		const page: Kept = {
 			at: Date.now(),
-			title: textOf(answer.title, key),
+			title: titleOf(answer.title, key),
 			text: textOf(answer.content, key),
 			links: links.slice(0, MOST_LINKS).map((link) => withoutKey(link, key)),
 		};
@@ -185,6 +190,10 @@ function addressOf(url: string): string {
 
 function textOf(value: unknown, key: string): string {
 	return typeof value === "string" ? withoutKey(value, key) : "";
+}
+
+function titleOf(value: unknown, key: string): string {
+	return part(textOf(value, key).replace(/\s+/g, " ").trim(), 0, LONGEST_TITLE);
 }
 
 /** At most `length` characters of `text` from `start`, never half of one that takes two. */

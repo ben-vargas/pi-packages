@@ -41,8 +41,11 @@ export class WebTools {
 	}
 
 	async #run<T>({ provider, on, key }: WebLogin, run: (web: OllamaWeb, key: string) => Promise<T>): Promise<T> {
-		if (!on()) throw refused("web-off", "Web search is switched off for this Ollama Cloud login");
+		const off = () => refused("web-off", "Web search is switched off for this Ollama Cloud login");
+		if (!on()) throw off();
 		const secret = await key();
+		// Switched off while the key was read.
+		if (!on()) throw off();
 		try {
 			return await run(this.#of(provider), secret);
 		} catch (error) {
