@@ -171,13 +171,19 @@ for (const [name, viewport, scheme] of [
 			await opened(browser, "Weekly");
 			await browser.click("[data-ollama-cloud-side=models]");
 			const list = await said(browser, "unpriced-model");
-			for (const words of ["262K context", "Retiring soon", "Retires Jan 7", "not known yet", "$1.40 / $4.40"]) {
+			for (const words of ["262K context", "Retiring", "Retires Jan 7, 2099", "not known yet", "$1.40 / $4.40"]) {
 				assert.ok(list.includes(words), `"${words}" in ${list}`);
 			}
 			assert.ok(list.indexOf("unpriced-model") < list.indexOf("glm-5.2"), "the retiring ones last");
 			await browser.click("[data-ollama-cloud-model='deepseek-v4.1-flash:1214'] button");
 			const open = await said(browser, "up to");
-			for (const words of ["262,144 tokens", "text and images", "low", "$0.30 in", "$0.15 in · $0.003 cached"]) {
+			for (const words of [
+				"262,144 tokens",
+				"text and images",
+				"low",
+				"$0.30\u00a0in",
+				"$0.15\u00a0in · $0.003\u00a0cached",
+			]) {
 				assert.ok(open.includes(words), `"${words}" in ${open}`);
 			}
 			const wide = await browser.evaluate<number>(

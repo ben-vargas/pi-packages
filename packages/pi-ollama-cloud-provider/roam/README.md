@@ -49,7 +49,7 @@ pi-roam plugin on benvargas.ollama-cloud
 4. Enter your API key, choose **Continue**, then **Make**.
 5. Choose an Ollama Cloud model in any session's model picker there.
 
-Pi asks Ollama once whether the key is right, as you enter it. If Ollama can't answer at that moment, Pi keeps the key, and your first message or the usage view shows whether it works.
+Pi asks Ollama once whether the key is right, as you enter it. If Ollama can't answer at that moment, Pi keeps the key, and your first message or **Usage** in the Ollama Cloud view shows whether it works.
 
 If you added Ollama Cloud as a compatible endpoint before, make this provider first, switch your sessions to it, then delete the endpoint.
 

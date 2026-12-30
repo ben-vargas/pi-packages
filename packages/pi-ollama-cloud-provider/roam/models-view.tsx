@@ -57,11 +57,14 @@ function Models({ models }: { readonly models: readonly ModelDetails[] }) {
 					rootClassName={styles.search}
 					value={find}
 				/>
-				<SegmentedControl.Root
-					aria-label={t("show")}
-					onValueChange={(on) => setImages(on.length > 0)}
-					value={images ? ["images"] : []}
+				<SegmentedControl.Root<"all" | "images">
+					aria-label={t("filter")}
+					onValueChange={([only]) => {
+						if (only !== undefined) setImages(only === "images");
+					}}
+					value={[images ? "images" : "all"]}
 				>
+					<SegmentedControl.Item value="all">{t("all")}</SegmentedControl.Item>
 					<SegmentedControl.Item data-ollama-cloud-images="" value="images">
 						{t("images")}
 					</SegmentedControl.Item>
@@ -72,15 +75,17 @@ function Models({ models }: { readonly models: readonly ModelDetails[] }) {
 			{retiring.length === 0 ? null : (
 				<div>
 					<Heading className={styles.retiring} level={3} size={6}>
-						{t("retiringSoon")}
+						{t("retiring")}
 					</Heading>
 					{rows(retiring)}
 				</div>
 			)}
-			<Text className={styles.quiet}>
-				{t("priceUnit")}
-				{offPeak ? ` ${t("offPeakNow")}` : null}
-			</Text>
+			{shown.length === 0 ? null : (
+				<Text className={styles.quiet}>
+					{t("priceUnit")}
+					{offPeak ? ` ${t("offPeakNow")}` : null}
+				</Text>
+			)}
 		</div>
 	);
 }
@@ -102,7 +107,12 @@ function ModelRow({ model, now }: { readonly model: ModelDetails; readonly now: 
 				<span className={styles.price}>{rates === undefined ? t("noPrice") : <InOut rates={rates} />}</span>
 				<ChevronRightIcon className={styles.chevron} />
 				<span className={styles.about}>
-					{retires === undefined ? null : <span className={styles.warning}>{retires} · </span>}
+					{retires === undefined ? null : (
+						<>
+							<span className={styles.warning}>{retires}</span>
+							{" · "}
+						</>
+					)}
 					{t("contextOf", compact)}
 					{images ? ` · ${t("withImages")}` : null}
 				</span>
@@ -194,7 +204,14 @@ function useMoney(): (amount: number) => string {
 function useRetirement(retiresOn: string | undefined, now: number): string | undefined {
 	const { t, locale } = useMessages(messages);
 	if (retiresOn === undefined) return undefined;
-	if (Date.parse(retiresOn) <= now) return t("retired");
-	const day = new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", timeZone: "UTC" });
+	const at = Date.parse(retiresOn);
+	if (at <= now) return t("retired");
+	const day = new Intl.DateTimeFormat(locale, {
+		month: "short",
+		day: "numeric",
+		// A date most of a year away could be read as this year's.
+		...(at - now > 300 * 24 * 60 * 60_000 ? { year: "numeric" } : {}),
+		timeZone: "UTC",
+	});
 	return t("retires", day.format(Date.parse(retiresOn.slice(0, 10))));
 }

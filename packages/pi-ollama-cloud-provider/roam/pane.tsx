@@ -18,7 +18,7 @@ export const paneRoute: RouteShape<PaneSide> = {
 	parse: (segments) => {
 		const [side, ...inner] = segments;
 		if (side === undefined) return { value: "usage", inner: [] };
-		return side === "models" ? { value: "models", inner } : undefined;
+		return side === "models" && inner.length === 0 ? { value: "models", inner } : undefined;
 	},
 	format: (side) => (side === "models" ? ["models"] : []),
 };

@@ -45,6 +45,12 @@
 	cursor: pointer;
 }
 
+/* As Elanor's own controls. */
+.row:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+	outline-offset: 0;
+}
+
 @media (hover: hover) {
 	.row:hover {
 		background: var(--semantic-color-background-fill-ghost-neutral-hover);
