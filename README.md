@@ -8,7 +8,7 @@ Pi packages can include extensions, skills, prompt templates, and themes. See th
 
 | Package | Type | Description |
 |---------|------|-------------|
-| [@benvargas/pi-synthetic-provider](./packages/pi-synthetic-provider/) | Extension | [Synthetic](https://synthetic.new) model provider with live discovery and a persistent catalog |
+| [@benvargas/pi-synthetic-provider](./packages/pi-synthetic-provider/) | Extension, Pi Roam plugin | [Synthetic](https://synthetic.new) model provider with live discovery and a persistent catalog |
 | [@benvargas/pi-antigravity-image-gen](./packages/pi-antigravity-image-gen/) | Extension | Antigravity image generation (Gemini 3 Pro, inline rendering) |
 | [@benvargas/pi-exa-mcp](./packages/pi-exa-mcp/) | Extension | **Deprecated**, use Pi's built-in MCP support. Exa MCP tools — web search + code context |
 | [@benvargas/pi-firecrawl](./packages/pi-firecrawl/) | Extension | **Deprecated**, use Pi's built-in MCP support. Firecrawl tools — scrape, map, search |
@@ -28,13 +28,13 @@ Each package has its own README with setup instructions, usage, and configuratio
 
 Security notes and dependency audit status are tracked in `SECURITY.md`.
 
-## Pi Roam Plugins
+## Pi Roam
 
-These are for Pi Roam, not the Pi CLI. `pi install` ignores them.
+These packages also work in Pi Roam, where they install as plugins:
 
-| Plugin | Description |
-|--------|-------------|
-| [@benvargas/pi-roam-synthetic-provider](./roam/pi-roam-synthetic-provider/) | [Synthetic](https://synthetic.new) as a model provider, with a live, refreshable model list |
+| Package | In Pi Roam |
+|---------|------------|
+| [@benvargas/pi-synthetic-provider](./packages/pi-synthetic-provider/roam/) | [Synthetic](https://synthetic.new) as a model provider, with a live, refreshable model list |
 
 In the Pi Roam Mac app, choose **Add plugin** on the Plugins page and enter:
 
@@ -42,7 +42,7 @@ In the Pi Roam Mac app, choose **Add plugin** on the Plugins page and enter:
 git:github.com/ben-vargas/pi-packages@main
 ```
 
-This needs Git and npm on your Mac. The desktop apps can't install `npm:` sources yet ([earendil-works/pi#13504](https://github.com/earendil-works/pi/issues/13504)). Each plugin's README has the other ways to install it.
+This needs Git and npm on your Mac. The desktop apps can't install `npm:` sources yet ([earendil-works/pi#13504](https://github.com/earendil-works/pi/issues/13504)). The package's Pi Roam README has the other ways to install it.
 
 ## Install All
 
@@ -119,7 +119,7 @@ pi remove npm:@benvargas/pi-model-sort
 
 ## Contributing
 
-Each package under `packages/` is independent with its own `package.json`. Pi Roam plugins are in `roam/`, a separate npm workspace that needs Node 26; see [AGENTS.md](./AGENTS.md#pi-roam-plugins). There is no shared build system — each package is self-contained.
+Each package under `packages/` is independent with its own `package.json`. A package's Pi Roam plugin is in its `roam/` folder; see [AGENTS.md](./AGENTS.md#pi-roam-plugins). There is no shared build system — each package is self-contained.
 
 ### Testing locally
 

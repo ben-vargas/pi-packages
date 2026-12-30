@@ -38,20 +38,17 @@ jobs:
         env:
           PI_VERSION: ${{ matrix.pi }}
         run: |
-          npm install --prefix . --workspaces=false --no-save --ignore-scripts \
+          npm install --prefix . --workspaces=false --no-save --omit=dev --ignore-scripts \
             "@earendil-works/pi-coding-agent@$PI_VERSION" \
             "@earendil-works/pi-tui@$PI_VERSION" \
             "@earendil-works/pi-ai@$PI_VERSION"
-          npm ls --prefix . --workspaces=false @earendil-works/pi-{coding-agent,agent-core,ai,tui}
+          npm ls --prefix . @earendil-works/pi-{coding-agent,agent-core,ai,tui}
       - run: npx tsc -p packages/pi-synthetic-provider/tsconfig.json
       - run: npm run test -- packages/pi-synthetic-provider
 
   roam:
     name: Pi Roam plugins
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: roam
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -59,8 +56,7 @@ jobs:
           node-version: 26
           check-latest: true
           cache: npm
-          cache-dependency-path: roam/package-lock.json
       - run: npm ci --ignore-scripts
-      - run: npm run check
-      - run: npm test
-      - run: npm run test:page
+      - run: npm run check:roam
+      - run: npm run test:roam
+      - run: npm run test:roam:page

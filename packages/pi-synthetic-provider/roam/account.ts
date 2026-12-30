@@ -38,12 +38,12 @@ import { AttemptId } from "@earendil-works/pi-roam/v1/auth";
 import { ModelId, ModelsRefreshedAt, RequestAuth } from "@earendil-works/pi-roam/v1/providers";
 import { ModelRows, modelRows } from "@earendil-works/pi-roam/v1/server/providers";
 import { Secrets, valueUnavailable } from "@earendil-works/pi-roam/v1/server/secrets";
+import { getFallbackModels } from "../extensions/shared/catalog.ts";
 import { SyntheticProvider, SyntheticProviderId } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { configOf, LIST_FORMAT, type OfferedModels, offeredModels, type SavedModel, savedModel } from "./models.ts";
 import { syntheticPlugin } from "./plugin.ts";
 import { Refresher } from "./refresher.ts";
-import { getFallbackModels } from "./shared/catalog.ts";
 import { readKey, saveKey } from "./sign-in.ts";
 
 /** A login as stored: its key's token in Secrets (`""`: none), and whether that key can't be read here (`lost`). */

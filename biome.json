@@ -12,6 +12,18 @@
 		"lineWidth": 120
 	},
 	"files": {
-		"includes": ["packages/*/extensions/**/*.ts", "packages/*/__tests__/**/*.ts", "vitest.config.ts", "!!roam"]
-	}
+		"includes": [
+			"packages/*/extensions/**/*.ts",
+			"packages/*/__tests__/**/*.ts",
+			"vitest.config.ts",
+			"packages/*/roam/**/*.{ts,tsx}",
+			"packages/*/roam-tests/**/*.{ts,tsx,mjs}"
+		]
+	},
+	"overrides": [
+		{
+			"includes": ["packages/*/roam/**", "packages/*/roam-tests/**"],
+			"linter": { "rules": { "style": { "noNonNullAssertion": "off" } } }
+		}
+	]
 }

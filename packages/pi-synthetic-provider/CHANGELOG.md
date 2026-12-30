@@ -7,8 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-29
+
+### Added
+- The package is now also a Pi Roam plugin, in `roam/`: Synthetic as a model provider with API key sign-in and a refreshable model list. Pi Roam needs version 1.12 or later. The Pi CLI doesn't load it. See [its README](./roam/README.md).
+
 ### Changed
-- Moved the host-neutral catalog code (endpoints, fetching, row validation, price and model mapping) into `extensions/shared/catalog.ts`. Existing exports, their types, import paths and behavior are unchanged.
+- Moved the host-neutral catalog code (endpoints, fetching, row validation, price and model mapping) into `extensions/shared/catalog.ts`, which both use. Existing exports, their types, import paths and behavior are unchanged.
+- Marked the Pi peer dependencies optional, so installing the package for one app doesn't download the other. The supported Pi CLI versions are unchanged (0.84.0 or later).
 
 ## [1.3.0] - 2026-12-16
 

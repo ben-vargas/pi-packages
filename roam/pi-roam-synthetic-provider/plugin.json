@@ -1,9 +1,0 @@
-{
-	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
-	"name": "benvargas.synthetic",
-	"version": "0.1.1",
-	"title": "Synthetic",
-	"description": "Synthetic (synthetic.new) as a model provider in Pi Roam: sign in with an API key, with a live, refreshable list of its models.",
-	"requires": ["pi.providers", "pi.auth", "pi.secrets"],
-	"icon": "neurology"
-}

@@ -10,7 +10,11 @@
 
 import { type Context, reportError } from "@earendil-works/pi-roam/v1";
 import { CheckSchedule } from "@earendil-works/pi-roam/v1/server/providers";
-import { fetchSyntheticCatalog, type SyntheticModelConfig, toSyntheticModelConfigs } from "./shared/catalog.ts";
+import {
+	fetchSyntheticCatalog,
+	type SyntheticModelConfig,
+	toSyntheticModelConfigs,
+} from "../extensions/shared/catalog.ts";
 
 /** How long a list is used before it is fetched again. */
 const REFRESH_MS = 4 * 60 * 60 * 1000;
