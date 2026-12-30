@@ -1,0 +1,60 @@
+{
+  "name": "@benvargas/pi-ollama-cloud-provider",
+  "version": "1.0.0",
+  "description": "Ollama Cloud model provider for Pi, with a live model list, exact reasoning levels, vision, tools and plan usage",
+  "keywords": [
+    "pi",
+    "pi-package",
+    "pi-extension",
+    "pi-coding-agent",
+    "ai",
+    "ai-provider",
+    "coding-assistant",
+    "ollama",
+    "ollama-cloud",
+    "kimi",
+    "glm",
+    "deepseek",
+    "minimax",
+    "gpt-oss",
+    "openai-compatible"
+  ],
+  "type": "module",
+  "files": [
+    "extensions/",
+    "README.md",
+    "LICENSE"
+  ],
+  "pi": {
+    "extensions": [
+      "./extensions/index.ts"
+    ]
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-ai": ">=1.12.0",
+    "@earendil-works/pi-coding-agent": ">=1.12.0",
+    "@earendil-works/pi-tui": ">=1.12.0"
+  },
+  "peerDependenciesMeta": {
+    "@earendil-works/pi-ai": {
+      "optional": true
+    },
+    "@earendil-works/pi-coding-agent": {
+      "optional": true
+    },
+    "@earendil-works/pi-tui": {
+      "optional": true
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ben-vargas/pi-packages.git",
+    "directory": "packages/pi-ollama-cloud-provider"
+  },
+  "author": "Ben Vargas",
+  "license": "MIT",
+  "bugs": {
+    "url": "https://github.com/ben-vargas/pi-packages/issues"
+  },
+  "homepage": "https://github.com/ben-vargas/pi-packages/tree/main/packages/pi-ollama-cloud-provider#readme"
+}

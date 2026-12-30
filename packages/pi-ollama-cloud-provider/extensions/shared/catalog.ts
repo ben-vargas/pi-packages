@@ -1,0 +1,254 @@
+/**
+ * Ollama Cloud's chat models, for both apps: read live from Ollama, and turned into what Pi needs to know of them.
+ *
+ * Ollama says which models there are, how much they read, whether they see images, how they reason and when they retire
+ * (`LiveModel`). It doesn't say how much they can write or what they cost: `facts.generated.ts` does, and only that.
+ */
+
+import { FACTS } from "./facts.generated.ts";
+import { isRecord, OLLAMA_CLOUD_HOST, OllamaCloudHttpError, requestOllamaCloud } from "./http.ts";
+
+/** The OpenAI-compatible address chat requests go to. */
+export const OLLAMA_CLOUD_BASE_URL = `${OLLAMA_CLOUD_HOST}/v1`;
+
+/** How many models' details are asked for at once. */
+const DETAILS_AT_ONCE = 8;
+
+/** The output limit of a model `facts.generated.ts` doesn't know: the lowest of any known one. */
+export const UNKNOWN_MAX_TOKENS = 65_536;
+
+/** A chat model as Ollama describes it now. */
+export interface LiveModel {
+	readonly id: string;
+	readonly contextWindow: number;
+	readonly images: boolean;
+	/** Whether it can reason. */
+	readonly reasons: boolean;
+	/** The reasoning controls it takes, as Ollama names them; `undefined` where Ollama doesn't say. */
+	readonly thinking?: readonly (string | boolean)[] | undefined;
+	/** When Ollama removes it (ISO 8601). */
+	readonly retiresOn?: string | undefined;
+}
+
+/** What `scripts/ollama-cloud-facts.ts` writes. */
+export interface OllamaCloudFacts {
+	readonly generatedAt: string;
+	/** The most tokens each model can write in one answer. */
+	readonly maxTokens: Readonly<Record<string, number>>;
+	/** US dollars per million tokens, by the names of Ollama's pricing page: a model's, or its family's. */
+	readonly prices: Readonly<Record<string, OllamaCloudPrice>>;
+	/** Every model at that time, for a first start. */
+	readonly models: readonly LiveModel[];
+}
+
+export interface OllamaCloudPrice {
+	readonly input: number;
+	readonly output: number;
+	readonly cacheRead: number;
+}
+
+export type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+export type ThinkingLevelMap = Record<ThinkingLevel, string | null>;
+
+/** A model as Pi uses it. */
+export interface OllamaCloudModel {
+	id: string;
+	name: string;
+	reasoning: boolean;
+	thinkingLevelMap?: ThinkingLevelMap;
+	input: ("text" | "image")[];
+	cost: { input: number; output: number; cacheRead: number; cacheWrite: number };
+	contextWindow: number;
+	maxTokens: number;
+	compat: OllamaCloudCompat;
+}
+
+/**
+ * How Ollama's OpenAI-compatible API differs from OpenAI's (docs.ollama.com/api/openai-compatibility). Every flag Pi
+ * would otherwise guess from the address is named.
+ */
+export const OLLAMA_CLOUD_COMPAT = {
+	supportsStore: false,
+	supportsDeveloperRole: false,
+	supportsStrictMode: false,
+	supportsLongCacheRetention: false,
+	// Asked for, or a streamed answer comes without its token counts, cached ones included.
+	supportsUsageInStreaming: true,
+	maxTokensField: "max_tokens",
+	thinkingFormat: "openai",
+	requiresToolResultName: false,
+	requiresAssistantAfterToolResult: false,
+	requiresThinkingAsText: false,
+	requiresReasoningContentOnAssistantMessages: false,
+} as const;
+
+export type OllamaCloudCompat = typeof OLLAMA_CLOUD_COMPAT & {
+	/** Whether the model takes a reasoning level: Pi sends none otherwise. */
+	readonly supportsReasoningEffort: boolean;
+};
+
+/**
+ * Reads every chat model that can use tools. A model listed but gone (404, 410) is left out. Anything else that fails
+ * fails the whole read, so a list is never saved with models missing by accident.
+ */
+export async function fetchLiveModels(signal: AbortSignal): Promise<LiveModel[]> {
+	const listed = await requestOllamaCloud("/api/tags", { signal });
+	if (!isRecord(listed) || !Array.isArray(listed.models)) throw new Error("Ollama Cloud's model list couldn't be read");
+	const ids: string[] = [];
+	for (const row of listed.models as unknown[]) {
+		if (!isRecord(row) || !isModelId(row.name)) throw new Error("Ollama Cloud's model list couldn't be read");
+		// What the list already says saves asking for a model that can't chat.
+		if (Array.isArray(row.capabilities) && !chatsWithTools(row.capabilities)) continue;
+		if (!ids.includes(row.name)) ids.push(row.name);
+	}
+	const found = new Map<string, LiveModel>();
+	// The first failure ends the other requests: the list is lost anyway.
+	const failed = new AbortController();
+	const all = AbortSignal.any([signal, failed.signal]);
+	let next = 0;
+	const worker = async () => {
+		while (next < ids.length) {
+			const id = ids[next++] as string;
+			let details: unknown;
+			try {
+				details = await requestOllamaCloud("/api/show", { body: { model: id }, signal: all });
+			} catch (error) {
+				if (error instanceof OllamaCloudHttpError && (error.status === 404 || error.status === 410)) continue;
+				failed.abort();
+				throw error;
+			}
+			const model = liveModel(id, details);
+			if (model !== undefined) found.set(id, model);
+		}
+	};
+	const settled = await Promise.allSettled(Array.from({ length: Math.min(DETAILS_AT_ONCE, ids.length) }, worker));
+	signal.throwIfAborted();
+	// The one that failed first, not those it ended.
+	const reasons = settled.flatMap((one) => (one.status === "rejected" ? [one.reason as unknown] : []));
+	const reason = reasons.find((one) => !(one instanceof Error && one.name === "AbortError")) ?? reasons[0];
+	if (reason !== undefined) throw reason;
+	if (found.size === 0) throw new Error("Ollama Cloud listed no model Pi can use");
+	return ids.flatMap((id) => found.get(id) ?? []).sort((a, b) => a.id.localeCompare(b.id));
+}
+
+/** The chat model `id` as `/api/show` describes it in `details`; `undefined` for one Pi can't use. */
+export function liveModel(id: string, details: unknown): LiveModel | undefined {
+	if (!isRecord(details) || !Array.isArray(details.capabilities)) {
+		throw new Error("Ollama Cloud's model details couldn't be read");
+	}
+	if (!chatsWithTools(details.capabilities)) return undefined;
+	const contextWindow = contextOf(details.model_info);
+	if (contextWindow === undefined) return undefined;
+	const values = isRecord(details.thinking) ? details.thinking.values : undefined;
+	const thinking = Array.isArray(values)
+		? values.filter((value): value is string | boolean => typeof value === "string" || typeof value === "boolean")
+		: undefined;
+	const retiresOn = details.retirement_on;
+	return {
+		id,
+		contextWindow,
+		images: details.capabilities.includes("vision"),
+		reasons: details.capabilities.includes("thinking"),
+		...(thinking === undefined || thinking.length === 0 ? {} : { thinking }),
+		...(typeof retiresOn === "string" && Number.isFinite(Date.parse(retiresOn)) ? { retiresOn } : {}),
+	};
+}
+
+function chatsWithTools(capabilities: readonly unknown[]): boolean {
+	return capabilities.includes("completion") && capabilities.includes("tools");
+}
+
+/** Ollama's name of a model: also what is sent to it, so nothing else passes. */
+export function isModelId(value: unknown): value is string {
+	return typeof value === "string" && /^[a-z0-9][\w./-]*(:[\w.-]+)?$/i.test(value) && value.length <= 200;
+}
+
+/** The context size under the model's architecture, which Ollama leaves empty for some (`.context_length`). */
+function contextOf(info: unknown): number | undefined {
+	if (!isRecord(info)) return undefined;
+	const architecture = info["general.architecture"];
+	const named = typeof architecture === "string" ? info[`${architecture}.context_length`] : undefined;
+	const size = named ?? Object.entries(info).find(([key]) => key.endsWith(".context_length"))?.[1];
+	return typeof size === "number" && Number.isSafeInteger(size) && size > 0 ? size : undefined;
+}
+
+/** `live` as Pi uses it, with what the facts know of it. */
+export function modelOf(live: LiveModel, facts: OllamaCloudFacts = FACTS): OllamaCloudModel {
+	const { map, sent } = reasoningOf(live);
+	const { input, output, cacheRead } = priceOf(live.id, facts) ?? { input: 0, output: 0, cacheRead: 0 };
+	return {
+		id: live.id,
+		name: live.id,
+		reasoning: map !== undefined,
+		...(map === undefined ? {} : { thinkingLevelMap: map }),
+		input: live.images ? ["text", "image"] : ["text"],
+		cost: { input, output, cacheRead, cacheWrite: 0 },
+		contextWindow: live.contextWindow,
+		maxTokens: Math.min(known(facts.maxTokens, live.id) ?? UNKNOWN_MAX_TOKENS, live.contextWindow),
+		compat: { ...OLLAMA_CLOUD_COMPAT, supportsReasoningEffort: sent },
+	};
+}
+
+/** What model `id` costs; `undefined` where Ollama's pricing page didn't say when the facts were made. */
+export function priceOf(id: string, facts: OllamaCloudFacts = FACTS): OllamaCloudPrice | undefined {
+	return known(facts.prices, id);
+}
+
+/**
+ * What `table` has for `id`, or for its family: `deepseek-v4.1-flash` for a dated `deepseek-v4.1-flash:1214`. Only a
+ * family the table names itself: one tag's entry never stands for another's (`gpt-oss:20b` and `gpt-oss:120b`).
+ */
+function known<T>(table: Readonly<Record<string, T>>, id: string): T | undefined {
+	for (const name of [id, id.replace(/:.*/, "")]) if (Object.hasOwn(table, name)) return table[name];
+	return undefined;
+}
+
+const LEVELS = ["minimal", "low", "medium", "high", "xhigh", "max"] as const;
+
+/** What models take that say they reason but not how, tested against Ollama Cloud on 2026-12-29. */
+const TESTED_THINKING: Readonly<Record<string, readonly (string | boolean)[]>> = {
+	// It reasoned at `high` and `max`, and not at `none`.
+	ergo: [false, "high", "max"],
+};
+
+/**
+ * The levels Pi offers for `live`, each with what is sent for it (`null`: not offered), and whether any is `sent`. No map
+ * for a model that doesn't reason.
+ *
+ * Only what the model takes is offered. One that can't stop reasoning has no "off": Ollama would take `none` and let it
+ * reason all the same. "On" without a level is Pi's own default, medium. A model that doesn't say how it reasons, and
+ * whose controls aren't known, has that one level and nothing is sent, so Pi offers no choice that does nothing.
+ */
+export function reasoningOf(live: Pick<LiveModel, "id" | "reasons" | "thinking">): {
+	readonly map: ThinkingLevelMap | undefined;
+	readonly sent: boolean;
+} {
+	const none = { off: null, minimal: null, low: null, medium: null, high: null, xhigh: null, max: null };
+	const values = live.thinking ?? (Object.hasOwn(TESTED_THINKING, live.id) ? TESTED_THINKING[live.id] : undefined);
+	if (values?.every((value) => value === false) ?? !live.reasons) return { map: undefined, sent: false };
+	const map: ThinkingLevelMap = { ...none, off: values?.includes(false) ? "none" : null };
+	for (const level of LEVELS) if (values?.includes(level)) map[level] = level;
+	if (LEVELS.every((level) => map[level] === null)) {
+		if (!values?.includes(true)) return { map: { ...none, medium: "medium" }, sent: false };
+		map.medium = "medium";
+	}
+	return { map, sent: true };
+}
+
+/** When a model retires, as people read it: "retires Jan 7", "retired"; `undefined` for one that doesn't. */
+export function retirementNotice(retiresOn: string | undefined, now = Date.now()): string | undefined {
+	if (retiresOn === undefined) return undefined;
+	const at = Date.parse(retiresOn);
+	if (!Number.isFinite(at)) return undefined;
+	if (at <= now) return "retired";
+	// The day as Ollama wrote it, whatever the reader's time zone.
+	const [year, month, day] = retiresOn.slice(0, 10).split("-").map(Number) as [number, number, number];
+	const farOff = at - now > 300 * 24 * 60 * 60 * 1000;
+	const date = new Intl.DateTimeFormat("en-US", {
+		month: "short",
+		day: "numeric",
+		...(farOff ? { year: "numeric" } : {}),
+		timeZone: "UTC",
+	});
+	return `retires ${date.format(Date.UTC(year, month - 1, day))}`;
+}
