@@ -1,0 +1,142 @@
+/* The usage pane: each login's limits and what was used, one under the other. */
+
+.pane {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-large);
+	height: 100%;
+	min-height: 0;
+	overflow: auto;
+	padding: var(--semantic-dimension-space-padding-medium);
+	background: var(--semantic-color-background-canvas);
+}
+
+.login {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+/* What stands at the end keeps to it, also on a row of its own where a narrow pane has no room beside the name. */
+.line {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: space-between;
+	column-gap: var(--semantic-dimension-space-gap-small);
+}
+
+.line > :last-child:not(:first-child) {
+	margin-inline-start: auto;
+	text-align: end;
+}
+
+.limit {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	font: var(--semantic-typography-ui-secondary);
+	font-variant-numeric: tabular-nums;
+}
+
+.limit.line {
+	flex-direction: row;
+}
+
+/* As a bar's own name. */
+.name {
+	font: var(--semantic-typography-ui-primary);
+}
+
+.used {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	container-type: inline-size;
+}
+
+/* Whatever still doesn't fit scrolls sideways: a number never breaks. */
+.table {
+	overflow-x: auto;
+}
+
+/* Tokens give way first. */
+@container (max-width: 17rem) {
+	.tokens {
+		display: none;
+	}
+}
+
+.used table {
+	width: 100%;
+	border-collapse: collapse;
+	font: var(--semantic-typography-ui-secondary);
+	font-variant-numeric: tabular-nums;
+}
+
+.used th,
+.used td {
+	padding-block: var(--semantic-dimension-space-gap-x-small);
+	font-weight: inherit;
+	text-align: end;
+	vertical-align: baseline;
+}
+
+.used td,
+.used thead th:not(:first-child) {
+	padding-inline-start: var(--semantic-dimension-space-gap-small);
+}
+
+.used :is(td, thead th) {
+	white-space: nowrap;
+}
+
+/* A long model name breaks rather than push the numbers out of a narrow pane. */
+.used th:first-child {
+	min-width: 6.5rem;
+	overflow-wrap: anywhere;
+	text-align: start;
+}
+
+.used thead {
+	color: var(--semantic-color-text-secondary);
+}
+
+.used tfoot :is(th, td) {
+	border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.quiet {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+/* In the narrowest panes a model's numbers stand below its name, sharing the width. */
+@container (max-width: 13rem) {
+	.used :is(table, thead, tbody, tfoot) {
+		display: block;
+	}
+
+	.used tr {
+		display: flex;
+		flex-wrap: wrap;
+	}
+
+	.used :is(td, thead th) {
+		flex: 1 1 0;
+	}
+
+	.used :is(tbody, tfoot) th:first-child {
+		flex: 1 0 100%;
+		padding-block-end: 0;
+	}
+
+	.used thead th:first-child {
+		display: none;
+	}
+
+	.used tfoot td {
+		border-block-start: none;
+	}
+}

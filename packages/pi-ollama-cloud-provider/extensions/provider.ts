@@ -10,7 +10,6 @@
 import {
 	type Api,
 	type ApiKeyAuth,
-	type AssistantMessage,
 	type AssistantMessageEvent,
 	type AssistantMessageEventStream,
 	lazyStream,
@@ -22,16 +21,15 @@ import {
 import { openAICompletionsApi } from "@earendil-works/pi-ai/compat";
 import {
 	fetchLiveModels,
-	isDate,
-	isModelId,
 	type LiveModel,
 	modelOf,
 	OLLAMA_CLOUD_BASE_URL,
 	retirementNotice,
+	savedModels,
 } from "./shared/catalog.ts";
-import { explainChatError, withoutKey } from "./shared/errors.ts";
 import { FACTS } from "./shared/facts.generated.ts";
 import { isRecord, OLLAMA_CLOUD_HOST, OllamaCloudHttpError } from "./shared/http.ts";
+import { guardedEvents } from "./shared/requests.ts";
 import { fetchBalance } from "./shared/usage.ts";
 
 export const PROVIDER = "ollama-cloud";
@@ -144,26 +142,8 @@ function savedLive(
 	if (stored?.source !== LIST_FORMAT || !Array.isArray(stored.models as unknown)) return undefined;
 	const { checkedAt } = stored;
 	if (typeof checkedAt !== "number" || !Number.isFinite(checkedAt) || checkedAt > Date.now()) return undefined;
-	const live: LiveModel[] = [];
-	for (const row of stored.models as readonly unknown[]) {
-		const one = isRecord(row) ? row.ollama : undefined;
-		if (!isRecord(one) || !isModelId(one.id) || typeof one.contextWindow !== "number") return undefined;
-		if (!Number.isSafeInteger(one.contextWindow) || one.contextWindow <= 0) return undefined;
-		if (typeof one.images !== "boolean" || typeof one.reasons !== "boolean") return undefined;
-		if (live.some(({ id }) => id === one.id)) return undefined;
-		const thinking = Array.isArray(one.thinking)
-			? one.thinking.filter((value) => typeof value === "string" || typeof value === "boolean")
-			: undefined;
-		live.push({
-			id: one.id,
-			contextWindow: one.contextWindow,
-			images: one.images,
-			reasons: one.reasons,
-			...(thinking === undefined || thinking.length === 0 ? {} : { thinking }),
-			...(isDate(one.retiresOn) ? { retiresOn: one.retiresOn } : {}),
-		});
-	}
-	return live.length === 0 ? undefined : { live, checkedAt };
+	const live = savedModels(stored.models.map((row: unknown) => (isRecord(row) ? row.ollama : undefined)));
+	return live === undefined ? undefined : { live, checkedAt };
 }
 
 /** A key saved by `/login`, else the environment's. A typed one is tried once, as it is entered. */
@@ -224,8 +204,8 @@ async function keyWorks(key: string, signal: AbortSignal): Promise<boolean> {
 type Options = Pick<StreamOptions, "apiKey" | "fetch" | "signal">;
 
 /**
- * The events of the request `send` makes, its errors explained and the key taken out of them. A request that would go
- * anywhere but Ollama Cloud isn't sent: `models.json` can give this provider another address, and the key would go there.
+ * The events of the request `send` makes, as `guardedEvents` gives them. A request that would go anywhere but Ollama Cloud
+ * isn't sent: `models.json` can give this provider another address, and the key would go there.
  */
 function guarded(
 	model: Model<Api>,
@@ -240,72 +220,13 @@ function guarded(
 					`Your models.json gives ${PROVIDER} another address. Remove its "baseUrl" there, or give that provider another name.`,
 				);
 			}
-			// The key as it is sent: `models.json` can set the header itself.
-			const keys = new Set(options?.apiKey ? [options.apiKey] : []);
-			return explained(() => send({ fetch: guardedFetch(options?.fetch, keys) }), keys);
+			return guardedEvents((fetch) => send({ fetch }), {
+				apiKey: options?.apiKey,
+				fetch: options?.fetch,
+				hints: HINTS,
+			});
 		},
 		undefined,
 		options?.signal,
 	);
-}
-
-/**
- * The network as a chat request gets it: Ollama Cloud only, never on to another address, and an error's text without the
- * key before anything reads it (Pi's log, its messages). Adds the key it saw sent to `keys`.
- */
-function guardedFetch(fetchWith: Options["fetch"], keys: Set<string>): NonNullable<Options["fetch"]> {
-	return async (input, init) => {
-		const url = new URL(input instanceof Request ? input.url : input);
-		if (url.origin !== OLLAMA_CLOUD_HOST) throw new Error("This request isn't for Ollama Cloud");
-		const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
-		const sent = /^Bearer\s+(\S+)$/i.exec(headers.get("authorization") ?? "")?.[1];
-		if (sent !== undefined) keys.add(sent);
-		const response = await (fetchWith ?? globalThis.fetch)(input, { ...init, redirect: "error" });
-		if (response.ok) return response;
-		const { status, statusText } = response;
-		const kept = new Headers(response.headers);
-		// The text's own size and packing are gone with it.
-		for (const name of ["content-length", "content-encoding", "transfer-encoding"]) kept.delete(name);
-		// A text that can't be read still leaves the status, which says most.
-		const text = await response.text().catch((error: unknown) => {
-			if (init?.signal?.aborted) throw error;
-			return "";
-		});
-		return new Response(withoutKeys(text, keys), { status, statusText, headers: kept });
-	};
-}
-
-async function* explained(
-	send: () => AsyncIterable<AssistantMessageEvent>,
-	keys: ReadonlySet<string>,
-): AsyncGenerator<AssistantMessageEvent> {
-	const explain = (text: string) => explainChatError(withoutKeys(text, keys), "", HINTS);
-	// Each event gets a message of its own: Pi's all share one, which may get its error while an earlier event is still
-	// waiting to be read.
-	const clean = (message: AssistantMessage): AssistantMessage => {
-		const { errorMessage, rawStopReason, diagnostics } = message;
-		return {
-			...message,
-			...(errorMessage === undefined
-				? {}
-				: {
-						errorMessage: message.stopReason === "aborted" ? withoutKeys(errorMessage, keys) : explain(errorMessage),
-					}),
-			...(rawStopReason === undefined ? {} : { rawStopReason: withoutKeys(rawStopReason, keys) }),
-			...(diagnostics === undefined ? {} : { diagnostics: JSON.parse(withoutKeys(JSON.stringify(diagnostics), keys)) }),
-		};
-	};
-	try {
-		for await (const event of send()) {
-			if (event.type === "error") yield { ...event, error: clean(event.error) };
-			else if (event.type === "done") yield { ...event, message: clean(event.message) };
-			else yield { ...event, partial: clean(event.partial) };
-		}
-	} catch (error) {
-		throw new Error(explain(error instanceof Error ? error.message : String(error)));
-	}
-}
-
-function withoutKeys(text: string, keys: ReadonlySet<string>): string {
-	return [...keys].reduce(withoutKey, withoutKey(text, ""));
 }

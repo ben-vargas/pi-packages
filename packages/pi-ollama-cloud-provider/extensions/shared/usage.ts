@@ -53,7 +53,10 @@ export async function fetchUsage(key: string, signal?: AbortSignal): Promise<Oll
 	const usage = usageOf(
 		await requestOllamaCloud("/api/usage?range=7d&group_by=model", { key, signal: within(signal) }),
 	);
-	if (usage === undefined) throw new Error("Ollama Cloud's usage couldn't be read");
+	// Its models' names are Ollama's text: one that quotes the key is no usage.
+	if (usage === undefined || JSON.stringify(usage).includes(key)) {
+		throw new Error("Ollama Cloud's usage couldn't be read");
+	}
 	return usage;
 }
 

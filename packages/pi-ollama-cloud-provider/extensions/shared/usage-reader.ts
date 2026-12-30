@@ -18,14 +18,17 @@ export interface Reading<T> {
 	readonly nextAt: number;
 }
 
-/** One answer of Ollama's, read with one key. */
+/** Where a read gets the key from; `undefined`: whoever asked is gone, and nothing is read. */
+export type KeySource = () => string | undefined | Promise<string | undefined>;
+
+/** One answer of Ollama's. */
 class Reader<T> {
-	readonly #read: () => Promise<T>;
+	readonly #read: (key: string) => Promise<T>;
 	readonly #waitMs: number;
 	#last: Reading<T> = { value: undefined, at: undefined, problem: undefined, nextAt: 0 };
 	#reading: Promise<Reading<T>> | undefined;
 
-	constructor(read: () => Promise<T>, waitMs: number) {
+	constructor(read: (key: string) => Promise<T>, waitMs: number) {
 		this.#read = read;
 		this.#waitMs = waitMs;
 	}
@@ -34,18 +37,21 @@ class Reader<T> {
 	 * The answer now: read again once its wait is over, else the last one. Never throws. A read is everyone's who asks
 	 * meanwhile, so none of them can end it: it ends by itself in time.
 	 */
-	get(): Promise<Reading<T>> {
+	get(key: KeySource): Promise<Reading<T>> {
 		if (this.#reading !== undefined) return this.#reading;
 		if (Date.now() < this.#last.nextAt) return Promise.resolve(this.#last);
-		this.#reading = this.#next().finally(() => {
+		this.#reading = this.#next(key).finally(() => {
 			this.#reading = undefined;
 		});
 		return this.#reading;
 	}
 
-	async #next(): Promise<Reading<T>> {
+	async #next(key: KeySource): Promise<Reading<T>> {
 		try {
-			const value = await this.#read();
+			const found = await key();
+			// Ollama wasn't asked, so nothing has to wait.
+			if (found === undefined) return this.#last;
+			const value = await this.#read(found);
 			const at = Date.now();
 			this.#last = { value, at, problem: undefined, nextAt: at + this.#waitMs };
 		} catch (problem) {
@@ -56,22 +62,24 @@ class Reader<T> {
 	}
 }
 
-/** What one key's account has left and used. Another key gets a reader of its own: accounts never mix. */
+/**
+ * What one account has left and used. The key is asked for at each read and never kept. A login with another key needs a
+ * reader of its own: accounts never mix.
+ */
 export class UsageReader {
-	readonly #balance: Reader<OllamaCloudBalance>;
+	readonly #balance = new Reader<OllamaCloudBalance>((key) => fetchBalance(key), WAIT_MS);
 	readonly #usage: Reader<OllamaCloudUsage>;
 
 	/** `usageWaitMs`: how long usage by model is used, which Ollama brings up to date more slowly than the balance. */
-	constructor(key: string, usageWaitMs = WAIT_MS) {
-		this.#balance = new Reader(() => fetchBalance(key), WAIT_MS);
-		this.#usage = new Reader(() => fetchUsage(key), usageWaitMs);
+	constructor(usageWaitMs = WAIT_MS) {
+		this.#usage = new Reader((key) => fetchUsage(key), usageWaitMs);
 	}
 
-	balance(): Promise<Reading<OllamaCloudBalance>> {
-		return this.#balance.get();
+	balance(key: KeySource): Promise<Reading<OllamaCloudBalance>> {
+		return this.#balance.get(key);
 	}
 
-	usage(): Promise<Reading<OllamaCloudUsage>> {
-		return this.#usage.get();
+	usage(key: KeySource): Promise<Reading<OllamaCloudUsage>> {
+		return this.#usage.get(key);
 	}
 }
