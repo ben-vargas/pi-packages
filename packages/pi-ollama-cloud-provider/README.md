@@ -117,7 +117,7 @@ Open it in either of these ways:
 - Press ⌘K (Ctrl+K on Windows and Linux) and choose **Open Ollama Cloud usage** or **Open Ollama Cloud models**.
 - Choose **+** (Add a view) next to the Chat tab, then **Ollama Cloud**.
 
-To let agents search the web, open the provider in Settings and switch on **Ollama Cloud web search**. See [Web search](#web-search).
+To let agents search the web, open the Settings of the place where you added the provider, such as **Global**, choose **Ollama Cloud** there, and switch on **Ollama Cloud web search**. The Plugins page doesn't have this switch: it belongs to your provider, not to the plugin. See [Web search](#web-search).
 
 Your key is encrypted in Pi's vault. It isn't shown to people or agents, and it's deleted with the provider.
 

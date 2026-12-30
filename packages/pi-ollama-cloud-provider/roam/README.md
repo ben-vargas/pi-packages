@@ -76,7 +76,13 @@ Every model has a row with its price now. Click it for its context size, output 
 
 Agents can search the web and read web pages, PDFs included, through Ollama. This works with any model, not only Ollama's.
 
-**It's off until you turn it on:** open the provider in Settings and switch on **Ollama Cloud web search**. Only people who can manage the provider can change it. It applies to every session the provider applies to.
+**It's off until you turn it on:**
+
+1. Open the Settings of the place where you added the provider, such as Global.
+2. Choose **Ollama Cloud** there. This is your provider, not the plugin's entry on the Plugins page.
+3. Switch on **Ollama Cloud web search**.
+
+Only people who can manage the provider can change it. It applies to every session the provider applies to.
 
 - Each search or page uses a little of the account's plan.
 - What agents search for, and the addresses of the pages they read, go to Ollama. It reads the pages from its own servers, so it can't reach pages on your network or behind a login.
