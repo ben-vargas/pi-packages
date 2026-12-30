@@ -59,4 +59,6 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run check:roam
       - run: npm run test:roam
+        env:
+          PI_ROAM_BROWSER_TESTS: 1
       - run: npm run test:roam:page

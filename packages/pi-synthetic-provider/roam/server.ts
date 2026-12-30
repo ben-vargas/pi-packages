@@ -14,6 +14,7 @@ import { ModelDefinitions, setPromptCache } from "@earendil-works/pi-roam/v1/ser
 import { ListValue, LoginValue, SyntheticAccount, serveSyntheticAccount } from "./account.ts";
 import { SYNTHETIC_NAME, SYNTHETIC_TYPE, SyntheticProvider, type SyntheticProviderId } from "./contract.ts";
 import { syntheticPlugin } from "./plugin.ts";
+import { serveSyntheticQuota } from "./quota-feed.ts";
 import { personOf, saveKey, syntheticFlow } from "./sign-in.ts";
 
 /** Each login's prompt cache settings: pi's defaults until its Manage changes them. */
@@ -28,6 +29,7 @@ const LISTED: ModelCatalog = { kind: "listed" };
 
 export default defineFacet((host, self) => {
 	serveSyntheticAccount(host);
+	serveSyntheticQuota(host);
 	thingServer(host, SyntheticProvider, {
 		// Device policy may restrict making providers (by this kind's entry or the interface's).
 		policy: { restrict: {} },

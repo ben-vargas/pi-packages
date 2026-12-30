@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-29
+
+### Added
+- The Pi Roam plugin shows your quota beside a chat. See [its changelog](./roam/CHANGELOG.md).
+
+### Fixed
+- `/synthetic-quota` shows the weekly credits of Synthetic's current plans, with how much comes back and when. It showed those accounts an unused "Subscription" limit instead. Accounts whose older limits Synthetic still reports see them as before.
+
 ## [1.4.0] - 2026-12-29
 
 ### Added

@@ -25,6 +25,7 @@ import {
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import { SYNTHETIC_MODELS_ENDPOINT, type SyntheticModel } from "../extensions/shared/catalog.ts";
+import { SYNTHETIC_QUOTAS_ENDPOINT } from "../extensions/shared/quota.ts";
 import { ListValue, LoginValue } from "../roam/account.ts";
 import { SyntheticProvider, type SyntheticProviderId } from "../roam/contract.ts";
 import { FLOW } from "../roam/sign-in.ts";
@@ -57,21 +58,39 @@ export function row(id: string, fields: Partial<SyntheticModel> = {}): Synthetic
 type Answered = readonly SyntheticModel[] | number | Response;
 export type Answer = () => Answered | Promise<Answered>;
 
+/** Synthetic's quota answer to an account of the current plans, as it was on 2026-12-30; its times `minutes` from now. */
+export function quotaAnswer(left = 98.14002476190477, minutes = 186.5): Record<string, unknown> {
+	const at = (after: number) => new Date(Date.now() + after * 60_000).toISOString();
+	return {
+		subscription: { limit: 500, requests: 0, renewsAt: at(300) },
+		search: { hourly: { limit: 250, requests: 15, renewsAt: at(38.5) } },
+		planWeeklyLimit: { nextRegenAt: at(minutes), percentRemaining: left, nextRegenPercent: 2 },
+	};
+}
+
 /**
- * Synthetic's model endpoint for a whole test file: a login's list is fetched in the background too, so no request may
+ * Synthetic's model and quota endpoints for a whole test file: a login's list is fetched in the background too, so no request may
  * reach the network, whichever case is running. Each case answers for keys of its own.
  */
 export class FakeSynthetic {
 	readonly #real = globalThis.fetch;
 	readonly #answers = new Map<string, Answer>();
 	readonly #asked: string[] = [];
+	readonly #quotas = new Map<string, () => unknown>();
+	readonly #quotasAsked: string[] = [];
 
 	constructor() {
 		globalThis.fetch = async (url, init) => {
 			const address = url instanceof Request ? url.url : String(url);
 			if (new URL(address).hostname === "127.0.0.1") return this.#real(url, init);
-			if (address !== SYNTHETIC_MODELS_ENDPOINT) throw new Error(`the test has no network: ${address}`);
 			const key = new Headers(init?.headers).get("authorization")?.replace("Bearer ", "") ?? "";
+			if (address === SYNTHETIC_QUOTAS_ENDPOINT) {
+				this.#quotasAsked.push(key);
+				const quota = await (this.#quotas.get(key) ?? (() => 401))();
+				if (typeof quota === "number") return new Response(`refused: ${key}`, { status: quota });
+				return Response.json(quota);
+			}
+			if (address !== SYNTHETIC_MODELS_ENDPOINT) throw new Error(`the test has no network: ${address}`);
 			this.#asked.push(key);
 			const answered = await (this.#answers.get(key) ?? (() => 401))();
 			if (answered instanceof Response) return answered;
@@ -83,6 +102,16 @@ export class FakeSynthetic {
 	/** Answers requests with `key` by `answer` from now on. */
 	answer(key: string, answer: Answer): void {
 		this.#answers.set(key, answer);
+	}
+
+	/** Answers quota requests with `key` by `answer` from now on: a body, or a status. */
+	quota(key: string, answer: () => unknown): void {
+		this.#quotas.set(key, answer);
+	}
+
+	/** How many quota requests came with `key`. */
+	quotasAsked(key: string): number {
+		return this.#quotasAsked.filter((each) => each === key).length;
 	}
 
 	/** How many requests came with `key`. */

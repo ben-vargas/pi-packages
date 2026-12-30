@@ -56,12 +56,20 @@ If you added Synthetic as a compatible endpoint before, make this provider first
 - A failed refresh keeps the last good list and is tried again after 15 minutes.
 - Until the first list arrives, the `syn:` and `infinite:` aliases are offered with estimated prices and limits.
 
+## Quota
+
+**Synthetic quota** opens beside a session's chat and shows what's left of your weekly credits and hourly searches, and when more comes back. Accounts on older plans see their own limits. Open it in either of these ways:
+
+- Press ⌘K (Ctrl+K on Windows and Linux) and choose **Open Synthetic quota**.
+- Choose **+** (Add a view) next to the Chat tab, then **Synthetic quota**.
+
+Pi's server reads it with the key you already saved, when you open the view, every minute while it shows, and when you choose Refresh. Checking doesn't count against your limits. Only people who can manage the login (its Admin) see its quota. Synthetic doesn't report usage resets or cost per model there, so those stay on its website.
+
 ## Good to know
 
 - **Synthetic doesn't check a key when it lists models.** A mistyped key signs in and lists models, then fails on the first message. Use **Sign in again** to correct it.
 - **Your key** is encrypted in Pi's vault and deleted with the provider. The server hands it to a session's worker for each request. It's never shown to people or in what agents read.
 - **Signing in again** drops the old key and its model list, then fetches the new key's.
-- Quota isn't shown. The Pi CLI extension has `/synthetic-quota` for that.
 
 ## Develop
 

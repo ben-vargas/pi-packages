@@ -737,6 +737,38 @@ describe("/synthetic-quota command", () => {
 		expect(() => renderer.render(80)).not.toThrow();
 	});
 
+	it("shows the current plans' weekly credits, and not the unused subscription bucket beside them", async () => {
+		const mockPi = createMockPi();
+		registerSyntheticQuotaCommand(mockPi as unknown as ExtensionAPI);
+		const handler = getHandler(mockPi, "synthetic-quota");
+
+		// As Synthetic answered on 2026-12-30.
+		vi.mocked(fetch).mockResolvedValue({
+			ok: true,
+			json: vi.fn().mockResolvedValue({
+				subscription: { limit: 500, requests: 0, renewsAt: new Date(Date.now() + 5 * 3600_000).toISOString() },
+				search: { hourly: { limit: 250, requests: 0, renewsAt: new Date(Date.now() + 3600_000).toISOString() } },
+				planWeeklyLimit: {
+					nextRegenAt: new Date(Date.now() + 48.5 * 60_000).toISOString(),
+					percentRemaining: 98.14002476190477,
+					nextRegenPercent: 2,
+				},
+			}),
+		} as unknown as Response);
+
+		const { customFn } = createCapturingCustomMock();
+		await handler("", createMockCtx({}, customFn));
+
+		const allRendered = createdTexts.join("\n");
+		expect(allRendered).toContain("Weekly Credits");
+		expect(allRendered).toContain("98.14%");
+		expect(allRendered).toContain("1.86% used");
+		expect(allRendered).toMatch(/48m\S* \(\+2%\)/);
+		expect(allRendered).toContain("Search (hourly)");
+		expect(allRendered).not.toContain("Subscription");
+		expect(allRendered).not.toContain("Hybrid quota system");
+	});
+
 	it("labels visible freeToolCalls as Free Tool Calls even when empty toolCallDiscounts is present", async () => {
 		const mockPi = createMockPi();
 		registerSyntheticQuotaCommand(mockPi as unknown as ExtensionAPI);
@@ -830,6 +862,46 @@ describe("/synthetic-quota command", () => {
 		expect(capturedSignal?.aborted).toBe(true);
 		expect(ctx.ui.notify).toHaveBeenCalledWith(expect.stringContaining("Timed out fetching Synthetic quota"), "error");
 		expect(ctx.ui.custom).not.toHaveBeenCalled();
+	});
+
+	it("shows one weekly limit: the current plan's, or the older one where that is malformed", async () => {
+		const weeklyTokenLimit = { nextRegenAt: new Date(Date.now() + 3600_000).toISOString(), percentRemaining: 33 };
+		for (const [planWeeklyLimit, shown, hidden] of [
+			[{ ...weeklyTokenLimit, percentRemaining: 98 }, "Weekly Credits", "Weekly Token Limit"],
+			["98% test-key", "Weekly Token Limit", "Weekly Credits"],
+		] as const) {
+			createdTexts = [];
+			const mockPi = createMockPi();
+			registerSyntheticQuotaCommand(mockPi as unknown as ExtensionAPI);
+			vi.mocked(fetch).mockResolvedValue({
+				ok: true,
+				json: vi.fn().mockResolvedValue({ planWeeklyLimit, weeklyTokenLimit }),
+			} as unknown as Response);
+			const { customFn } = createCapturingCustomMock();
+			await getHandler(mockPi, "synthetic-quota")("", createMockCtx({}, customFn));
+			expect(createdTexts.join("\n").includes("  Weekly credits")).toBe(shown === "Weekly Credits");
+			const sections = createdTexts.filter((text) => text.includes("🗓")).join("\n");
+			expect(sections).toContain(shown);
+			expect(sections).not.toContain(hidden);
+		}
+	});
+
+	it("keeps the API key out of an error that quotes it", async () => {
+		const mockPi = createMockPi();
+		registerSyntheticQuotaCommand(mockPi as unknown as ExtensionAPI);
+		vi.mocked(fetch).mockResolvedValue({
+			ok: false,
+			status: 403,
+			statusText: "Forbidden",
+			text: async () => "no access for syn_quoted_key",
+		} as unknown as Response);
+		const ctx = createMockCtx();
+		ctx.modelRegistry.getApiKeyForProvider.mockResolvedValue("syn_quoted_key");
+		await getHandler(mockPi, "synthetic-quota")("", ctx);
+		expect(ctx.ui.notify).toHaveBeenLastCalledWith(
+			"Failed to fetch quota: Quota API error: 403 Forbidden - no access for [API key]",
+			"error",
+		);
 	});
 
 	it("shows error notification when quota fetch fails", async () => {

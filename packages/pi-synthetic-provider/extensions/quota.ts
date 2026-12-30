@@ -4,7 +4,15 @@
 
 import { SYNTHETIC_COMMAND_FETCH_TIMEOUT_MS, SYNTHETIC_QUOTAS_ENDPOINT } from "./config.js";
 import { fetchJsonWithTimeout } from "./http.js";
-import type { QuotaBucket, SyntheticQuotaResponse } from "./types.js";
+import { getWeeklyLimit, hasVisibleQuotaBucket } from "./shared/quota.js";
+import type { SyntheticQuotaResponse } from "./types.js";
+
+export {
+	getToolCallBucket,
+	getWeeklyLimit,
+	hasVisibleQuotaBucket,
+	shouldDisplaySubscriptionQuota,
+} from "./shared/quota.js";
 
 export interface FetchSyntheticQuotaOptions {
 	timeoutMs?: number;
@@ -83,17 +91,13 @@ export function getUsageColor(percent: number): "success" | "warning" | "error" 
 }
 
 /**
- * Ignore empty zero-limit buckets that may appear when a quota feature is not enabled.
- */
-export function hasVisibleQuotaBucket(bucket: QuotaBucket | undefined): bucket is QuotaBucket {
-	if (!bucket) return false;
-	return bucket.limit > 0 || bucket.requests > 0;
-}
-
-/**
  * Describe which quota system shape the user is currently on.
  */
 export function getQuotaSystemLabel(quota: SyntheticQuotaResponse): string {
+	// The current plans: whatever older limits the answer still holds, the weekly credits are the ones in effect.
+	const weekly = getWeeklyLimit(quota);
+	if (weekly && weekly === quota.planWeeklyLimit) return "Weekly credits";
+
 	const hasLegacyBuckets = [
 		quota.subscription,
 		quota.search?.hourly,
@@ -105,13 +109,4 @@ export function getQuotaSystemLabel(quota: SyntheticQuotaResponse): string {
 	if (hasLegacyBuckets && hasEnhancedLimits) return "Hybrid quota system";
 	if (hasEnhancedLimits) return "Enhanced quota system";
 	return "Classic quota system";
-}
-
-/**
- * The legacy subscription bucket is not the primary limiter once the newer
- * rolling/weekly quota system is present, so hide it for hybrid/enhanced users.
- */
-export function shouldDisplaySubscriptionQuota(quota: SyntheticQuotaResponse): boolean {
-	const hasEnhancedLimits = Boolean(quota.weeklyTokenLimit || quota.rollingFiveHourLimit);
-	return !hasEnhancedLimits && hasVisibleQuotaBucket(quota.subscription);
 }
