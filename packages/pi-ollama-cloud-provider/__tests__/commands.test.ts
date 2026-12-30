@@ -254,6 +254,20 @@ describe("/ollama-cloud-usage", () => {
 		expect(pi.text(30)).toContain("…");
 	});
 
+	it("says from when the usage is, where only that couldn't be read again", async () => {
+		let answer: () => unknown = () => ({
+			totals: { request_count: 5, groups: [{ model: "glm-5.4", request_count: 5 }] },
+		});
+		fakeOllama({}, { "/api/balance": balance, [USED]: () => answer() });
+		const pi = usage();
+		await pi.call();
+		vi.advanceTimersByTime(3_600_000);
+		answer = () => new Response("", { status: 503 });
+		await pi.call();
+		expect(pi.text()).toContain("5 requests");
+		expect(pi.prose()).toMatch(/Usage by model: this is from \d+:00 [AP]M\. Ollama Cloud can't say right now/);
+	});
+
 	it("says what to do without a key, with a wrong one, and after too many reads", async () => {
 		const pi = usage();
 		pi.ctx.modelRegistry.getApiKeyForProvider = async () => undefined;

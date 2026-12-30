@@ -76,5 +76,5 @@ export function withoutKey(text: string, key: string): string {
 		key.length < 8
 			? text
 			: text.replaceAll(key, "[API key]").replace(new RegExp(`${start}[\\w.~+/=-]*`, "g"), "[API key]");
-	return clean.replace(/\bBearer\s+[^\s"',}]+/gi, "Bearer [API key]");
+	return clean.replace(/\bBearer\s+(?!\[API key\])[^\s"',}]+/gi, "Bearer [API key]");
 }

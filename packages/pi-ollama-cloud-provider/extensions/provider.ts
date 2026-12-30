@@ -266,7 +266,12 @@ function guardedFetch(fetchWith: Options["fetch"], keys: Set<string>): NonNullab
 		const kept = new Headers(response.headers);
 		// The text's own size and packing are gone with it.
 		for (const name of ["content-length", "content-encoding", "transfer-encoding"]) kept.delete(name);
-		return new Response(withoutKeys(await response.text(), keys), { status, statusText, headers: kept });
+		// A text that can't be read still leaves the status, which says most.
+		const text = await response.text().catch((error: unknown) => {
+			if (init?.signal?.aborted) throw error;
+			return "";
+		});
+		return new Response(withoutKeys(text, keys), { status, statusText, headers: kept });
 	};
 }
 

@@ -43,7 +43,13 @@ export function registerUsageCommand(pi: ExtensionAPI): void {
 						: ["", warn(`This is from ${timeOf(balance.at)}. ${problemOf(balance)}`)]),
 					"",
 					...(usage.value === undefined ? [] : usageLines(usage.value, theme)),
-					...(usage.problem === undefined ? [] : [warn(`Usage by model: ${problemOf(usage)}`)]),
+					...(usage.problem === undefined
+						? []
+						: [
+								warn(
+									`Usage by model: ${usage.at === undefined ? "" : `this is from ${timeOf(usage.at)}. `}${problemOf(usage)}`,
+								),
+							]),
 				];
 				const text = new ScrollLines(lines, () => bodyRows(tui.terminal.rows));
 				return {

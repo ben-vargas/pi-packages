@@ -336,6 +336,15 @@ describe("a request", () => {
 		expect(written).not.toContain(other);
 	});
 
+	it("knows a refused key also where the rest of the answer can't be read", async () => {
+		const cut = () =>
+			new Response(new ReadableStream({ start: (stream) => stream.error(new Error("cut short")) }), { status: 401 });
+		fakeOllama({}, { [chat]: cut });
+		const { models, model: find } = await pi({ key: KEY });
+		const answer = await models.completeSimple(find("glm-5.4"), context);
+		expect(answer.errorMessage).toContain("didn't accept your API key");
+	});
+
 	it("follows no redirect, and uses the network it is given", async () => {
 		const { models, model: find } = await pi({ key: KEY });
 		const own = vi.fn(async (_input: unknown, _init?: RequestInit) => answered());
