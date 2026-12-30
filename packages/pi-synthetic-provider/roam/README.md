@@ -41,7 +41,7 @@ pi-roam plugin install npm:@benvargas/pi-synthetic-provider
 ## Use
 
 1. Open the Settings of the place whose sessions should use Synthetic. Global covers every session.
-2. Choose **+ New**, then **Model provider**, then **Synthetic**.
+2. Choose **New here**, then **Model provider**, then **Synthetic**.
 3. Enter your Synthetic API key, choose **Continue**, then **Make**.
 4. Choose a Synthetic model in any session's model picker there.
 
