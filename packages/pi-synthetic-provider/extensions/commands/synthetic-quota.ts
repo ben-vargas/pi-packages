@@ -11,11 +11,12 @@ import {
 	fetchSyntheticQuota,
 	formatTimeRemaining,
 	getQuotaSystemLabel,
+	getToolCallBucket,
 	getUsageColor,
 	hasVisibleQuotaBucket,
 	shouldDisplaySubscriptionQuota,
 } from "../quota.js";
-import type { QuotaBucket, RollingFiveHourLimit, WeeklyTokenLimit } from "../types.js";
+import type { PlanWeeklyLimit, QuotaBucket, RollingFiveHourLimit, WeeklyTokenLimit } from "../types.js";
 
 export function registerSyntheticQuotaCommand(pi: ExtensionAPI): void {
 	pi.registerCommand("synthetic-quota", {
@@ -52,15 +53,10 @@ export function registerSyntheticQuotaCommand(pi: ExtensionAPI): void {
 
 						const quotaSystemLabel = getQuotaSystemLabel(quota);
 						const showSubscription = shouldDisplaySubscriptionQuota(quota);
-						// API has moved tool-call quota from `toolCallDiscounts` to `freeToolCalls`;
-						// keep both for backwards compatibility with older payloads.
-						const toolCallBucket = hasVisibleQuotaBucket(quota.toolCallDiscounts)
-							? quota.toolCallDiscounts
-							: hasVisibleQuotaBucket(quota.freeToolCalls)
-								? quota.freeToolCalls
-								: undefined;
+						const toolCallBucket = getToolCallBucket(quota);
 						const visibleSections = [
 							showSubscription,
+							Boolean(quota.planWeeklyLimit),
 							Boolean(quota.rollingFiveHourLimit),
 							Boolean(quota.weeklyTokenLimit),
 							hasVisibleQuotaBucket(quota.search?.hourly),
@@ -113,9 +109,16 @@ export function registerSyntheticQuotaCommand(pi: ExtensionAPI): void {
 							];
 						};
 
-						const renderWeeklyLimit = (label: string, weekly: WeeklyTokenLimit | undefined, icon: string): string[] => {
+						const renderWeeklyLimit = (
+							label: string,
+							weekly: PlanWeeklyLimit | WeeklyTokenLimit | undefined,
+							icon: string,
+						): string[] => {
 							if (!weekly) return [];
 
+							const regenPercent = "nextRegenPercent" in weekly ? weekly.nextRegenPercent : undefined;
+							const regenText =
+								regenPercent !== undefined && Number.isFinite(regenPercent) ? ` (+${regenPercent}%)` : "";
 							const hasRemaining = Number.isFinite(weekly.percentRemaining);
 							const percentRemaining = hasRemaining ? Math.max(0, Math.min(weekly.percentRemaining, 100)) : undefined;
 							const percentUsed = percentRemaining !== undefined ? 100 - percentRemaining : undefined;
@@ -132,7 +135,7 @@ export function registerSyntheticQuotaCommand(pi: ExtensionAPI): void {
 								return [
 									`${icon}  ${theme.fg("accent", theme.bold(label))}`,
 									`   ${theme.fg(color, bar)}  ${theme.fg(color, usedText)}`,
-									`   ${remainingText} remaining ${theme.fg("muted", "·")} regenerates ${theme.fg("accent", renewalStr)}`,
+									`   ${remainingText} remaining ${theme.fg("muted", "·")} regenerates ${theme.fg("accent", renewalStr)}${regenText}`,
 								];
 							}
 
@@ -143,7 +146,7 @@ export function registerSyntheticQuotaCommand(pi: ExtensionAPI): void {
 								"",
 								`   ${theme.fg("muted", "Remaining:")} ${remainingText}`,
 								`   ${theme.fg("muted", "Used:")}      ${percentUsed !== undefined ? theme.bold(formatPercent(percentUsed)) : theme.fg("muted", "n/a")}`,
-								`   ${theme.fg("muted", "Regens in:")} ${theme.fg("accent", renewalStr)}`,
+								`   ${theme.fg("muted", "Regens in:")} ${theme.fg("accent", renewalStr)}${regenText}`,
 							];
 						};
 
@@ -190,6 +193,9 @@ export function registerSyntheticQuotaCommand(pi: ExtensionAPI): void {
 						const sections: string[][] = [];
 						if (showSubscription) {
 							sections.push(renderBucket("Subscription", quota.subscription, "⚡"));
+						}
+						if (quota.planWeeklyLimit) {
+							sections.push(renderWeeklyLimit("Weekly Credits", quota.planWeeklyLimit, "🗓"));
 						}
 						if (quota.rollingFiveHourLimit) {
 							sections.push(renderRollingLimit("Rolling 5h Limit", quota.rollingFiveHourLimit, "⏱"));

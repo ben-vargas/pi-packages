@@ -737,6 +737,38 @@ describe("/synthetic-quota command", () => {
 		expect(() => renderer.render(80)).not.toThrow();
 	});
 
+	it("shows the current plans' weekly credits, and not the unused subscription bucket beside them", async () => {
+		const mockPi = createMockPi();
+		registerSyntheticQuotaCommand(mockPi as unknown as ExtensionAPI);
+		const handler = getHandler(mockPi, "synthetic-quota");
+
+		// As Synthetic answered on 2026-12-30.
+		vi.mocked(fetch).mockResolvedValue({
+			ok: true,
+			json: vi.fn().mockResolvedValue({
+				subscription: { limit: 500, requests: 0, renewsAt: new Date(Date.now() + 5 * 3600_000).toISOString() },
+				search: { hourly: { limit: 250, requests: 0, renewsAt: new Date(Date.now() + 3600_000).toISOString() } },
+				planWeeklyLimit: {
+					nextRegenAt: new Date(Date.now() + 48.5 * 60_000).toISOString(),
+					percentRemaining: 98.14002476190477,
+					nextRegenPercent: 2,
+				},
+			}),
+		} as unknown as Response);
+
+		const { customFn } = createCapturingCustomMock();
+		await handler("", createMockCtx({}, customFn));
+
+		const allRendered = createdTexts.join("\n");
+		expect(allRendered).toContain("Weekly Credits");
+		expect(allRendered).toContain("98.14%");
+		expect(allRendered).toContain("1.86% used");
+		expect(allRendered).toMatch(/48m\S* \(\+2%\)/);
+		expect(allRendered).toContain("Search (hourly)");
+		expect(allRendered).not.toContain("Subscription");
+		expect(allRendered).not.toContain("Hybrid quota system");
+	});
+
 	it("labels visible freeToolCalls as Free Tool Calls even when empty toolCallDiscounts is present", async () => {
 		const mockPi = createMockPi();
 		registerSyntheticQuotaCommand(mockPi as unknown as ExtensionAPI);

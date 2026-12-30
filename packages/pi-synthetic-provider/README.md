@@ -18,7 +18,7 @@ You install it separately in each app, and they share no settings or keys. Both 
 |---|---|---|
 | Needs | Pi 0.84.0 or later | Pi Roam 1.12 or a later 1.x version |
 | Refreshes models | At session start | Every four hours while in use, or when you choose **Refresh models** |
-| Quota | `/synthetic-quota` | Not shown yet |
+| Quota | `/synthetic-quota` | `/synthetic-quota`, ⌘K or the **+** menu, beside the chat |
 
 ## Pi CLI
 
@@ -57,7 +57,7 @@ pi --model synthetic/hf:moonshotai/Kimi-K3.1-Pro
 The extension adds two commands:
 
 - `/synthetic-models` shows every available model with its price and capabilities. Press Enter to switch to one.
-- `/synthetic-quota` shows your Synthetic usage: the rolling five-hour, weekly token and search limits, when your account has them.
+- `/synthetic-quota` shows what's left of your weekly credits and hourly searches, and when more comes back. Accounts on older plans see their own limits.
 
 ### Update or remove
 
@@ -105,6 +105,14 @@ Synthetic doesn't check the key when it lists models. If the first message fails
 ### Use
 
 Pick a Synthetic model in any session's model picker. To see the models, refresh the list or change the key, open the provider in Settings.
+
+To see what's left of your weekly credits and hourly searches, open **Synthetic quota** beside the chat in any of these ways:
+
+- Type `/synthetic-quota` in the message box. It opens as soon as the command is complete, and nothing is sent.
+- Press ⌘K (Ctrl+K on Windows and Linux) and choose **Open Synthetic quota**.
+- Choose **+** (Add a view) next to the Chat tab, then **Synthetic quota**.
+
+It uses the key you already saved, and updates every minute while it's open. Checking doesn't count against your limits. Only people who can manage the Synthetic provider see its quota.
 
 Your key is encrypted in Pi's vault. It isn't shown to people or agents, and it's deleted with the provider.
 

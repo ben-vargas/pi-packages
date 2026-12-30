@@ -233,6 +233,16 @@ describe("quota helpers", () => {
 		});
 	});
 
+	it("puts the current plans' weekly credits before the older limits an answer still holds", () => {
+		const quota = {
+			subscription: { limit: 500, requests: 0, renewsAt: "2026-12-30T06:30:39.865Z" },
+			search: { hourly: { limit: 250, requests: 0, renewsAt: "2026-12-30T02:30:39.865Z" } },
+			planWeeklyLimit: { nextRegenAt: "2026-12-30T02:19:07.000Z", percentRemaining: 98.14, nextRegenPercent: 2 },
+		};
+		expect(getQuotaSystemLabel(quota)).toBe("Weekly credits");
+		expect(shouldDisplaySubscriptionQuota(quota)).toBe(false);
+	});
+
 	describe("shouldDisplaySubscriptionQuota", () => {
 		it("shows subscription quota for classic users", () => {
 			expect(

@@ -83,9 +83,11 @@ function listOf(list: StoredList, token: string): StoredList {
 
 /** One login (`provider`: its thing). Server code of this plugin only: it checks no caller. */
 export const SyntheticAccount = syntheticPlugin.local("account", {
-	version: 1,
+	version: 2,
 	params: { provider: SyntheticProviderId },
 	members: {
+		/** Its key's token (`""`: none): another one after a sign-in again. */
+		keyToken: str(),
 		status: oneOf("signedIn", "signInAgain"),
 		/** Its models: its list, or the built-in aliases until it has one. */
 		rows: ModelRows,
@@ -210,6 +212,7 @@ export function serveSyntheticAccount(host: FacetHost<PiRoamPrincipal>): void {
 		// Sign-ins again, one at a time (see the file's head).
 		let signIns: Promise<unknown> = Promise.resolve();
 		return {
+			keyToken: self.derive([login.value], ([now]) => now.token),
 			status: self.derive([login.value], ([now]) => (now.token === "" || now.lost ? "signInAgain" : "signedIn")),
 			rows: modelRows(
 				self,
