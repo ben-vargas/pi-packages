@@ -183,6 +183,29 @@ describe("an Ollama Cloud login's models", () => {
 		assert.equal(ollama.asked("/api/tags") - before, 1);
 	});
 
+	it("damaged as they were saved are fetched again, the login untouched", async () => {
+		const { mia, provider } = await login("one");
+		await pi.holding(mia, provider, (ref) => listing(ref, "one"));
+		for (const models of [[null], [{ id: "one" }], []]) {
+			const damaged = { format: 1, models, checkedAt: Date.now(), retryAt: 0 };
+			await pi.server.host.root(async (ctx) => {
+				await (await ctx.get(ListValue["~owner"].Store, {})).start({ thing: provider, value: damaged }, ctx);
+			}, context);
+			await pi.holding(mia, provider, async (ref) => {
+				assert.deepEqual(await listing(ref, "one"), ["one"]);
+				assert.equal(ref.info.value.status, "signedIn");
+			});
+		}
+	});
+
+	it("keep one of this version's that the first list says nothing of the size of", async () => {
+		const { mia, provider } = await login();
+		ollama.models = { one: details(), "glm-5.4": details({ model_info: {} }) };
+		await pi.holding(mia, provider, async (ref) => {
+			assert.deepEqual(await listing(ref, "one"), ["glm-5.4", "one"]);
+		});
+	});
+
 	it("are defined for a session's requests as Ollama's, and only the ones listed", async () => {
 		const { mia, provider } = await login("one");
 		await pi.holding(mia, provider, (ref) => listing(ref, "one"));

@@ -18,6 +18,7 @@ import {
 	type FacetHost,
 	NO_TIME,
 	type PiRoamPrincipal,
+	untilAborted,
 	type Watchable,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
@@ -76,11 +77,12 @@ export function serveOllamaCloudUsage(host: FacetHost<PiRoamPrincipal>): void {
 		const read = async (ctx: Ctx<PiRoamPrincipal>): Promise<void> => {
 			const token = account.keyToken.value;
 			const reader = readerOf(provider, token);
-			// Read from the vault once for both. Closing the pane meanwhile is no failure to remember.
+			// Read from the vault once for both: this login's key at `token` and no other, which the next read asks with.
+			// Closing the pane meanwhile is no failure to remember.
 			let found: Promise<string | undefined> | undefined;
 			const key = () => {
-				found ??= account.authorize({}, ctx).then(
-					({ auth }) => auth.apiKey ?? "",
+				found ??= account.keyAt({ token }, ctx).then(
+					(value) => value ?? undefined,
 					(error: unknown) => {
 						if (ctx.abortSignal?.aborted) return undefined;
 						throw error;
@@ -112,7 +114,9 @@ export function serveOllamaCloudUsage(host: FacetHost<PiRoamPrincipal>): void {
 		});
 		self.onLive((ctx) => {
 			schedule.dueIn(0);
-			return schedule.run(() => Promise.race([read(ctx), changed.promise]), ctx);
+			// Nor does the feed's end: Ollama's answer is kept for whoever looks next.
+			const ended = untilAborted(ctx).catch(() => undefined);
+			return schedule.run(() => Promise.race([read(ctx), changed.promise, ended]), ctx);
 		});
 		return { now: self.derive([now], ([value]) => value) };
 	});

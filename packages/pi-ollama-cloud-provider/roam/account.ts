@@ -38,7 +38,7 @@ import { AttemptId } from "@earendil-works/pi-roam/v1/auth";
 import { ModelId, ModelsRefreshedAt, RequestAuth } from "@earendil-works/pi-roam/v1/providers";
 import { ModelRows, modelRows } from "@earendil-works/pi-roam/v1/server/providers";
 import { Secrets, valueUnavailable } from "@earendil-works/pi-roam/v1/server/secrets";
-import type { LiveModel } from "../extensions/shared/catalog.ts";
+import { type LiveModel, savedModels } from "../extensions/shared/catalog.ts";
 import { FACTS } from "../extensions/shared/facts.generated.ts";
 import { OllamaCloudProvider, OllamaCloudProviderId } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -89,6 +89,8 @@ export const OllamaCloudAccount = ollamaCloudPlugin.local("account", {
 		/** Model `model`'s definition (pi-ai's, plain JSON); `null`: not offered. */
 		definition: method(obj({ model: ModelId }), union([unknown(), nul()])),
 		authorize: method(obj({}), RequestAuth),
+		/** The key at `token`, for one request; `null` once the login has another. */
+		keyAt: method(obj({ token: str() }), union([str(), nul()])),
 		/** Fetches its list now; refused, in a person's words, when that fails. */
 		refresh: method(obj({})),
 		/** Replaces its key by `person`'s finished sign-in `attempt`. */
@@ -105,16 +107,18 @@ export function serveOllamaCloudAccount(host: FacetHost<PiRoamPrincipal>): void 
 		const login = LoginValue.at(self, provider);
 		const list = ListValue.at(self, provider);
 		const secrets = self.get(Secrets, {});
-		/** The login's list now: none when it is of another format. */
-		const listNow = self.derive([list.value], ([stored]) => (stored.format === LIST_FORMAT ? stored : NO_LIST));
+		/** The login's list now: none when it is of another format, or damaged. */
+		const listNow = self.derive([list.value], ([stored]) => {
+			const whole = stored.format === LIST_FORMAT && (stored.checkedAt === NO_TIME || savedModels(stored.models));
+			return whole ? stored : NO_LIST;
+		});
 		// Made again only when the list is another, or the day is: a model's name says when it retires.
 		let offered: { readonly of: StoredList; readonly day: string; readonly models: OfferedModels } | undefined;
 		const offeredOf = ({ token, lost }: { token: string; lost: boolean }, now: StoredList): OfferedModels => {
 			if (token === "" || lost) return NO_MODELS;
 			const day = new Date().toDateString();
 			if (offered?.of !== now || offered.day !== day) {
-				// This version's list until the login has one.
-				offered = { of: now, day, models: offeredModels(now.checkedAt === NO_TIME ? FACTS.models : liveOf(now)) };
+				offered = { of: now, day, models: offeredModels(liveOf(now)) };
 			}
 			return offered.models;
 		};
@@ -179,7 +183,7 @@ export function serveOllamaCloudAccount(host: FacetHost<PiRoamPrincipal>): void 
 				if (ctx.abortSignal !== undefined) refresher.endsWith(ctx.abortSignal);
 				// What a sign-in again that was cut off left behind (see the file's head).
 				const { token } = login.value.value;
-				if (token !== "") await secrets.keepOnly({ thing: provider, tokens: [token] }, ctx);
+				await secrets.keepOnly({ thing: provider, tokens: token === "" ? [] : [token] }, ctx);
 				follow();
 			},
 			() => {},
@@ -214,6 +218,13 @@ export function serveOllamaCloudAccount(host: FacetHost<PiRoamPrincipal>): void 
 				}
 				throw signInFirst(provider);
 			},
+			keyAt: async ({ token }, ctx) => {
+				if (token === "") throw signInFirst(provider);
+				const read = await keyAt(token, ctx);
+				if ("key" in read) return read.key;
+				if (read.now === token) throw signInFirst(provider);
+				return null;
+			},
 			refresh: async () => {
 				const usable = () => login.value.value.token !== "" && !login.value.value.lost;
 				if (!usable()) throw signInFirst(provider);
@@ -244,9 +255,9 @@ export function serveOllamaCloudAccount(host: FacetHost<PiRoamPrincipal>): void 
 	});
 }
 
-/** The models of a list of this format: what `save` wrote. */
-function liveOf({ models }: StoredList): readonly LiveModel[] {
-	return models as unknown as readonly LiveModel[];
+/** The models of the login's list; this version's until it has one. */
+function liveOf({ models, checkedAt }: StoredList): readonly LiveModel[] {
+	return checkedAt === NO_TIME ? FACTS.models : (models as unknown as readonly LiveModel[]);
 }
 
 /** The refusal of a login without a usable key. */

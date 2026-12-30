@@ -21,12 +21,11 @@ import {
 import { openAICompletionsApi } from "@earendil-works/pi-ai/compat";
 import {
 	fetchLiveModels,
-	isDate,
-	isModelId,
 	type LiveModel,
 	modelOf,
 	OLLAMA_CLOUD_BASE_URL,
 	retirementNotice,
+	savedModels,
 } from "./shared/catalog.ts";
 import { FACTS } from "./shared/facts.generated.ts";
 import { isRecord, OLLAMA_CLOUD_HOST, OllamaCloudHttpError } from "./shared/http.ts";
@@ -143,26 +142,8 @@ function savedLive(
 	if (stored?.source !== LIST_FORMAT || !Array.isArray(stored.models as unknown)) return undefined;
 	const { checkedAt } = stored;
 	if (typeof checkedAt !== "number" || !Number.isFinite(checkedAt) || checkedAt > Date.now()) return undefined;
-	const live: LiveModel[] = [];
-	for (const row of stored.models as readonly unknown[]) {
-		const one = isRecord(row) ? row.ollama : undefined;
-		if (!isRecord(one) || !isModelId(one.id) || typeof one.contextWindow !== "number") return undefined;
-		if (!Number.isSafeInteger(one.contextWindow) || one.contextWindow <= 0) return undefined;
-		if (typeof one.images !== "boolean" || typeof one.reasons !== "boolean") return undefined;
-		if (live.some(({ id }) => id === one.id)) return undefined;
-		const thinking = Array.isArray(one.thinking)
-			? one.thinking.filter((value) => typeof value === "string" || typeof value === "boolean")
-			: undefined;
-		live.push({
-			id: one.id,
-			contextWindow: one.contextWindow,
-			images: one.images,
-			reasons: one.reasons,
-			...(thinking === undefined || thinking.length === 0 ? {} : { thinking }),
-			...(isDate(one.retiresOn) ? { retiresOn: one.retiresOn } : {}),
-		});
-	}
-	return live.length === 0 ? undefined : { live, checkedAt };
+	const live = savedModels(stored.models.map((row: unknown) => (isRecord(row) ? row.ollama : undefined)));
+	return live === undefined ? undefined : { live, checkedAt };
 }
 
 /** A key saved by `/login`, else the environment's. A typed one is tried once, as it is entered. */

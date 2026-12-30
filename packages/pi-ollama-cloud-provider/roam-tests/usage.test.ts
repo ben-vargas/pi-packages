@@ -153,6 +153,46 @@ it("shows another account's after a sign-in again at once, never the old one's, 
 	assert.deepEqual(pi.server.errors, []);
 });
 
+it("asks once with a new key, however the sign-in and the opening fall together", async () => {
+	const mia = await pi.person("Mia");
+	const provider = await made(pi, mia, "ollama_turn_first.secret");
+	for (let turn = 0; turn < 40; turn++) {
+		const key = `ollama_turn_${turn}.secret`;
+		const attempt = await signedIn(pi, mia, { type: "api_key", key });
+		await Promise.all([
+			looking(mia, provider, (ref, ctx) =>
+				until(ref.now, () => ollama.asked("/api/balance", key) > 0 && ref.now.value.left.length > 0, within("it", ctx)),
+			),
+			pi.holding(mia, provider, async (login, at) => {
+				await withTicks(login, "manage")!.signInAgain({ attempt }, at);
+			}),
+		]);
+		assert.equal(ollama.asked("/api/balance", key), 1, key);
+		assert.equal(ollama.asked("/api/usage", key), 1, key);
+	}
+});
+
+it("ends at once as the pane closes, though Ollama still hasn't answered, and shows the answer later", async () => {
+	const key = "ollama_slow.secret";
+	const answer = Promise.withResolvers<unknown>();
+	const asked = Promise.withResolvers<void>();
+	ollama.balance(key, () => {
+		asked.resolve();
+		return answer.promise;
+	});
+	const mia = await pi.person("Mia");
+	const provider = await made(pi, mia, key);
+	await looking(mia, provider, () => asked.promise);
+	const attempt = await signedIn(pi, mia, { type: "api_key", key: "ollama_slow_next.secret" });
+	await pi.holding(mia, provider, async (login, at) => {
+		await withTicks(login, "manage")!.signInAgain({ attempt }, at);
+	});
+	const started = performance.now();
+	await looking(mia, provider, (ref, ctx) => until(ref.now, (now) => session(now) === 99.95, within("it", ctx)));
+	assert.ok(performance.now() - started < 5_000);
+	answer.resolve(balance(1));
+});
+
 it("reads at once when opened again, however soon it was closed before", async () => {
 	const key = "ollama_closed.secret";
 	const mia = await pi.person("Mia");

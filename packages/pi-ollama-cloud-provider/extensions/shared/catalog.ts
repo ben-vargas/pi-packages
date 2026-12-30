@@ -149,9 +149,7 @@ export function liveModel(id: string, details: unknown): LiveModel | "no-context
 	const contextWindow = contextOf(details.model_info);
 	if (contextWindow === undefined) return "no-context";
 	const values = isRecord(details.thinking) ? details.thinking.values : undefined;
-	const thinking = Array.isArray(values)
-		? values.filter((value): value is string | boolean => typeof value === "string" || typeof value === "boolean")
-		: undefined;
+	const thinking = Array.isArray(values) ? values.filter(isThinkingValue) : undefined;
 	const retiresOn = details.retirement_on;
 	return {
 		id,
@@ -161,6 +159,34 @@ export function liveModel(id: string, details: unknown): LiveModel | "no-context
 		...(thinking === undefined || thinking.length === 0 ? {} : { thinking }),
 		...(isDate(retiresOn) ? { retiresOn } : {}),
 	};
+}
+
+/** Models saved as JSON, read back; `undefined` where any of them isn't one, or there are none. */
+export function savedModels(rows: unknown): LiveModel[] | undefined {
+	if (!Array.isArray(rows)) return undefined;
+	const models = new Map<string, LiveModel>();
+	for (const row of rows as unknown[]) {
+		if (!isRecord(row)) return undefined;
+		const { id, contextWindow, images, reasons, thinking, retiresOn } = row;
+		if (!isModelId(id) || models.has(id)) return undefined;
+		if (typeof contextWindow !== "number" || !Number.isSafeInteger(contextWindow) || contextWindow <= 0)
+			return undefined;
+		if (typeof images !== "boolean" || typeof reasons !== "boolean") return undefined;
+		const values = Array.isArray(thinking) ? thinking.filter(isThinkingValue) : [];
+		models.set(id, {
+			id,
+			contextWindow,
+			images,
+			reasons,
+			...(values.length === 0 ? {} : { thinking: values }),
+			...(isDate(retiresOn) ? { retiresOn } : {}),
+		});
+	}
+	return models.size === 0 ? undefined : [...models.values()];
+}
+
+function isThinkingValue(value: unknown): value is string | boolean {
+	return typeof value === "string" || typeof value === "boolean";
 }
 
 /** Whether `value` is a time as Ollama writes one: its day is read from its start. */
