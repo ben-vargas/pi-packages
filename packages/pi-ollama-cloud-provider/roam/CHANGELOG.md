@@ -2,6 +2,12 @@
 
 The Pi Roam plugin's changes. It shares its version with the package, whose Pi CLI extension has a [changelog of its own](https://github.com/ben-vargas/pi-packages/blob/main/packages/pi-ollama-cloud-provider/CHANGELOG.md).
 
+## [1.2.0]
+
+### Added
+
+- **Ollama Cloud web search:** agents using any model can search the web and read pages through Ollama. It's off until you switch it on in the provider's Settings, and it uses a little of your plan.
+
 ## [1.1.0]
 
 ### Added

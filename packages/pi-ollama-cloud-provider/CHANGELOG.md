@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-30
+
+### Added
+- **Web search and page reading**, for any model, through Ollama's web search API. They are off until you run `/ollama-cloud-web-search on`, and Pi remembers your choice. `/ollama-cloud-web-search off` turns them off again.
+- The Pi Roam plugin has them too, with a switch in the provider's Settings. See [its changelog](./roam/CHANGELOG.md).
+
 ## [1.1.0] - 2026-12-30
 
 ### Added

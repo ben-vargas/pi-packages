@@ -9,7 +9,7 @@ Pi packages can include extensions, skills, prompt templates, and themes. See th
 | Package | Type | Description |
 |---------|------|-------------|
 | [@benvargas/pi-synthetic-provider](./packages/pi-synthetic-provider/) | Extension, Pi Roam plugin | [Synthetic](https://synthetic.new) model provider with live discovery and a persistent catalog |
-| [@benvargas/pi-ollama-cloud-provider](./packages/pi-ollama-cloud-provider/) | Extension, Pi Roam plugin | [Ollama Cloud](https://ollama.com/cloud) model provider with a live model list, exact reasoning levels, prices and plan usage |
+| [@benvargas/pi-ollama-cloud-provider](./packages/pi-ollama-cloud-provider/) | Extension, Pi Roam plugin | [Ollama Cloud](https://ollama.com/cloud) model provider with a live model list, exact reasoning levels, prices, plan usage and optional web search |
 | [@benvargas/pi-antigravity-image-gen](./packages/pi-antigravity-image-gen/) | Extension | Antigravity image generation (Gemini 3 Pro, inline rendering) |
 | [@benvargas/pi-exa-mcp](./packages/pi-exa-mcp/) | Extension | **Deprecated**, use Pi's built-in MCP support. Exa MCP tools — web search + code context |
 | [@benvargas/pi-firecrawl](./packages/pi-firecrawl/) | Extension | **Deprecated**, use Pi's built-in MCP support. Firecrawl tools — scrape, map, search |
@@ -36,7 +36,7 @@ These packages also work in Pi Roam, where they install as plugins:
 | Package | In Pi Roam |
 |---------|------------|
 | [@benvargas/pi-synthetic-provider](./packages/pi-synthetic-provider/roam/) | [Synthetic](https://synthetic.new) as a model provider, with a live, refreshable model list and your quota beside the chat |
-| [@benvargas/pi-ollama-cloud-provider](./packages/pi-ollama-cloud-provider/roam/) | [Ollama Cloud](https://ollama.com/cloud) as a model provider, with a live, refreshable model list and your plan's usage and the models' details beside the chat |
+| [@benvargas/pi-ollama-cloud-provider](./packages/pi-ollama-cloud-provider/roam/) | [Ollama Cloud](https://ollama.com/cloud) as a model provider, with a live, refreshable model list, your plan's usage and the models' details beside the chat, and optional web search for agents |
 
 **They all start switched off.** After installing, switch on the ones you want on the Plugins page.
 

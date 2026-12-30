@@ -81,6 +81,8 @@ export class FakeOllama {
 	pricing: Answer = () => 404;
 	readonly #balances = new Map<string, Answer>();
 	readonly #usages = new Map<string, Answer>();
+	/** Answers a search and a page, from their request. */
+	web: (path: string, body: Record<string, unknown>) => Answered = () => 404;
 	readonly #asked: { readonly path: string; readonly key: string }[] = [];
 
 	constructor() {
@@ -106,6 +108,9 @@ export class FakeOllama {
 		switch (path) {
 			case "/api/tags":
 				return this.list?.() ?? { models: Object.keys(this.models).map((name) => ({ name })) };
+			case "/api/web_search":
+			case "/api/web_fetch":
+				return this.web(path, JSON.parse(String(body)) as Record<string, unknown>);
 			case "/pricing":
 				return this.pricing();
 			case "/api/show": {
