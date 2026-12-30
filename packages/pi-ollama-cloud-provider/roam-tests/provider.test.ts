@@ -11,6 +11,7 @@ import { Secrets } from "@earendil-works/pi-roam/v1/server/secrets";
 import { ids, modelProviderCases, within } from "@earendil-works/pi-roam/v1/testing";
 import { ListValue, OllamaCloudAccount } from "../roam/account.ts";
 import { OllamaCloudProvider, type OllamaCloudProviderId } from "../roam/contract.ts";
+import { LIST_FORMAT } from "../roam/models.ts";
 import {
 	details,
 	FakeOllama,
@@ -188,12 +189,12 @@ describe("an Ollama Cloud login's models", () => {
 		await pi.holding(mia, provider, (ref) => listing(ref, "one"));
 		const odd = { id: "odd", contextWindow: 1000, images: false, reasons: true, thinking: {} };
 		await pi.server.host.root(async (ctx) => {
-			const value = { format: 1, models: [odd], checkedAt: Date.now(), retryAt: 0 };
+			const value = { format: LIST_FORMAT, models: [odd], checkedAt: Date.now(), retryAt: 0 };
 			await (await ctx.get(ListValue["~owner"].Store, {})).start({ thing: provider, value }, ctx);
 		}, context);
 		await pi.holding(mia, provider, async (ref) => assert.deepEqual(await listing(ref, "odd"), ["odd"]));
 		for (const models of [[null], [{ id: "one" }], []]) {
-			const damaged = { format: 1, models, checkedAt: Date.now(), retryAt: 0 };
+			const damaged = { format: LIST_FORMAT, models, checkedAt: Date.now(), retryAt: 0 };
 			await pi.server.host.root(async (ctx) => {
 				await (await ctx.get(ListValue["~owner"].Store, {})).start({ thing: provider, value: damaged }, ctx);
 			}, context);
@@ -201,6 +202,34 @@ describe("an Ollama Cloud login's models", () => {
 				assert.deepEqual(await listing(ref, "one"), ["one"]);
 				assert.equal(ref.info.value.status, "signedIn");
 			});
+		}
+	});
+
+	it("newer than this version have the price of Ollama's pricing page, also once saved", async () => {
+		const { mia, provider } = await login();
+		ollama.models = { "newer-model": details() };
+		ollama.pricing = () =>
+			new Response(
+				"Prices are per million tokens.<table><tr><th>Model</th><th>Input</th><th>Cached input</th><th>Output</th></tr><tr><td>newer-model</td><td>$3</td><td>$1</td><td>$4</td></tr></table>",
+			);
+		try {
+			for (let turn = 0; turn < 2; turn++) {
+				await pi.holding(mia, provider, async (ref) => {
+					await until(
+						ref.models,
+						({ rows }) => {
+							const row = rows.find(({ model }) => model === "newer-model");
+							if (row !== undefined) assert.deepEqual(row.cost, { input: 3, output: 4, cacheRead: 1, cacheWrite: 0 });
+							return row !== undefined;
+						},
+						within("the list", context),
+					);
+					// Then only the saved list can have it.
+					ollama.pricing = () => 404;
+				});
+			}
+		} finally {
+			ollama.pricing = () => 404;
 		}
 	});
 
@@ -344,7 +373,10 @@ it("a deleted login leaves no key and no list behind", async () => {
 it("what the server reported is failed refreshes, in the plugin's own words", () => {
 	const reported = pi.server.errors.map((error) => JSON.stringify(error, errorText));
 	const others = reported.filter(
-		(each) => !/models were not refreshed.*Ollama Cloud answered \/api\/tags with HTTP status 503/.test(each),
+		(each) =>
+			!/models were not refreshed.*Ollama Cloud answered \/api\/tags with HTTP status 503/.test(each) &&
+			// A case let go of its login just as its list was saved: Pi says it wasn't, and the next hold fetches it again.
+			!/"transaction_cancelled","object":"benvargas\.ollama-cloud\.models".*"reason":"ended"/.test(each),
 	);
 	assert.deepEqual(others, []);
 });

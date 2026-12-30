@@ -8,10 +8,7 @@
 
 import {
 	type Admission,
-	type AdmitSelf,
-	allow,
 	type Ctx,
-	constant,
 	deny,
 	type EpochMs,
 	epochOf,
@@ -19,16 +16,14 @@ import {
 	NO_TIME,
 	type PiRoamPrincipal,
 	untilAborted,
-	type Watchable,
-	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { callerOfPrincipal, givesTo } from "@earendil-works/pi-roam/v1/server";
 import { CheckSchedule } from "@earendil-works/pi-roam/v1/server/providers";
 import { OllamaCloudHttpError } from "../extensions/shared/http.ts";
 import type { OllamaCloudBalance } from "../extensions/shared/usage.ts";
 import { type Reading, UsageReader } from "../extensions/shared/usage-reader.ts";
 import { OllamaCloudAccount } from "./account.ts";
-import { OllamaCloudProvider, OllamaCloudProviderId } from "./contract.ts";
+import { admitWith } from "./admission.ts";
+import { OllamaCloudProviderId } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { ollamaCloudPlugin } from "./plugin.ts";
 import { type Left, OllamaCloudUsage, type Trouble, UsageNow } from "./usage.ts";
@@ -123,7 +118,7 @@ export function serveOllamaCloudUsage(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(
 		OllamaCloudUsage,
 		({ provider }, _principal, _admitted, self) => ({ now: self.get(UsageFeed, { provider }).now }),
-		{ admit: admitManager },
+		{ admit: admitWith("manage", MANAGERS_ONLY) },
 	);
 }
 
@@ -171,24 +166,8 @@ function troubleOf({ problem }: Reading<unknown>, signIn: boolean): Trouble {
 	}
 }
 
-/** One value each, so an unchanged admission re-admits nobody. */
-const ADMITTED: Admission<Record<string, never>> = allow({});
+/** One value, so an unchanged admission re-admits nobody. */
 const MANAGERS_ONLY: Admission<never> = deny(
 	"ollama-cloud: a login's usage is for people who manage it",
 	messages.message("usageManagersOnly"),
 );
-
-/** `OllamaCloudUsage`'s admission: a person with Manage on the login where they look at it, live. */
-function admitManager(
-	{ workspace, provider }: { readonly workspace: WorkspaceId; readonly provider: OllamaCloudProviderId },
-	principal: PiRoamPrincipal,
-	self: AdmitSelf,
-): Watchable<Admission<Record<string, never>>> {
-	const caller = callerOfPrincipal(principal);
-	if (caller.kind !== "person") return constant(MANAGERS_ONLY);
-	return self.derive([givesTo(self, workspace, caller)], ([answers]) => {
-		// `provider` is the caller's text: an inherited property of the answers is no answer.
-		const answer = Object.hasOwn(answers, provider) ? answers[provider] : undefined;
-		return answer?.kind === OllamaCloudProvider.name && answer.ticks.includes("manage") ? ADMITTED : MANAGERS_ONLY;
-	});
-}

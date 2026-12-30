@@ -20,6 +20,7 @@ You install it separately in each app, and they share no settings or keys. Both 
 | Needs | Pi 1.12 or later | Pi Roam 1.12 or a later 1.x version |
 | Refreshes models | In the background, at most every four hours, or with `/ollama-cloud-models refresh` | Every four hours while in use, or when you choose **Refresh models** |
 | Usage | `/ollama-cloud-usage` | Beside the chat, from ⌘K or the **+** menu |
+| Model details | `/ollama-cloud-models` | The same view, under **Models** |
 
 ## Pi CLI
 
@@ -101,14 +102,17 @@ pi-roam plugin on benvargas.ollama-cloud
 
 ### Use
 
-Pick an Ollama Cloud model in any session's model picker. To see the models, refresh the list or change the key, open the provider in Settings.
+Pick an Ollama Cloud model in any session's model picker. To refresh the list or change the key, open the provider in Settings.
 
-To see what's left of your plan and what you used, open **Ollama Cloud usage** beside the chat in either of these ways:
+The **Ollama Cloud** view beside the chat has two sides:
 
-- Press ⌘K (Ctrl+K on Windows and Linux) and choose **Open Ollama Cloud usage**.
-- Choose **+** (Add a view) next to the Chat tab, then **Ollama Cloud usage**.
+- **Usage:** what's left of your plan and what you used. It uses the key you already saved, and updates by itself while it's open. Only people who can manage the Ollama Cloud provider see it.
+- **Models:** every model with its price. Click one for its context size, output limit, reasoning levels and off-peak price. You can search, or show only models that read images.
 
-It uses the key you already saved, and updates by itself while it's open. Only people who can manage the Ollama Cloud provider see its usage.
+Open it in either of these ways:
+
+- Press ⌘K (Ctrl+K on Windows and Linux) and choose **Open Ollama Cloud usage** or **Open Ollama Cloud models**.
+- Choose **+** (Add a view) next to the Chat tab, then **Ollama Cloud**.
 
 Your key is encrypted in Pi's vault. It isn't shown to people or agents, and it's deleted with the provider.
 
@@ -154,14 +158,16 @@ Pi Roam has no such setting, so stop an answer that goes on for too long.
 
 ### Costs
 
-Pi shows what your use would cost at the regular prices on [ollama.com/pricing](https://ollama.com/pricing). With a plan, that isn't what you pay. Off-peak prices aren't counted.
+Pi shows what your use would cost at the prices on [ollama.com/pricing](https://ollama.com/pricing). With a plan, that isn't what you pay.
+
+DeepSeek models cost half as much outside 12:00–18:00 UTC on weekdays, and all weekend. Pi counts each answer at the price that applies when it starts. `/ollama-cloud-models` in the Pi CLI and **Models** in Pi Roam show both prices. Pi's own model lists show the regular one.
 
 ### How models are kept up to date
 
 - Pi reads the list from Ollama in the background, at most every four hours, once a key is set. Nothing waits for it.
 - The list is public, so your key isn't sent for it.
 - If reading it fails, Pi keeps the last list. The first time, it uses the list that comes with this package.
-- Ollama's API doesn't give output limits or prices, so those come with each version of this package. A model that is newer than your version works right away, with an output limit of 65,536 tokens and no price.
+- Ollama's API doesn't give prices or output limits, so those come with each version of this package. A model that is newer than your version works right away. Pi looks up its price on Ollama's pricing page, and limits its answers to 65,536 tokens until you update this package. If the page can't be read, the model has no price for now.
 
 ## Pi CLI details
 

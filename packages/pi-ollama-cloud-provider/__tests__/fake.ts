@@ -20,6 +20,14 @@ export function details(fields: Record<string, unknown> = {}, context = 262_144)
 	};
 }
 
+/** Ollama's pricing page with `rows` in its table. */
+export function pricingPage(rows: string[][], head = ["Model", "Input", "Cached input", "Output"]): string {
+	const row = (cells: string[], tag: string) =>
+		`<tr class="x">\n${cells.map((cell) => `<${tag} class="y"><span>${cell}</span>\n</${tag}>`).join("")}</tr>`;
+	return `<!doctype html><p>Prices are per million tokens. Off-peak prices apply outside 12:00–18:00 UTC on
+		weekdays and all day on weekends.</p><table><thead>${row(head, "th")}</thead><tbody>${rows.map((one) => row(one, "td")).join("")}</tbody></table>`;
+}
+
 /** Answers `/api/tags` and `/api/show` with `models`, and other paths with `others`; what was asked is in the result. */
 export function fakeOllama(models: Record<string, Answer>, others: Record<string, Answer> = {}): Asked[] {
 	const asked: Asked[] = [];

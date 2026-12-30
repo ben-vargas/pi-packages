@@ -1,0 +1,155 @@
+/* The pane's Models side: a search over one row per model, which opens to its details. */
+
+.models {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	container-type: inline-size;
+}
+
+.find {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.search {
+	flex: 1 1 8rem;
+	min-inline-size: 0;
+}
+
+.model {
+	border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.row {
+	display: grid;
+	grid-template:
+		"name price chevron"
+		"about about about" / minmax(0, 1fr) auto var(--semantic-dimension-size-icon-small);
+	column-gap: var(--semantic-dimension-space-gap-small);
+	align-items: center;
+	/* Its text on the pane's line, its hover a little wider. */
+	inline-size: calc(100% + 2 * var(--semantic-dimension-space-gap-x-small));
+	margin-inline: calc(-1 * var(--semantic-dimension-space-gap-x-small));
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	padding-block: var(--semantic-dimension-space-gap-small);
+	padding-inline: var(--semantic-dimension-space-gap-x-small);
+	background: none;
+	color: inherit;
+	font: var(--semantic-typography-ui-primary);
+	font-variant-numeric: tabular-nums;
+	text-align: start;
+	cursor: pointer;
+}
+
+/* As Elanor's own controls. */
+.row:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+	outline-offset: 0;
+}
+
+@media (hover: hover) {
+	.row:hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+}
+
+.name {
+	grid-area: name;
+	overflow-wrap: anywhere;
+}
+
+.price {
+	grid-area: price;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.chevron {
+	grid-area: chevron;
+	inline-size: var(--semantic-dimension-size-icon-small);
+	block-size: var(--semantic-dimension-size-icon-small);
+	transition: transform var(--semantic-transition-movement-disclosure);
+}
+
+.row[data-panel-open] .chevron {
+	transform: rotate(90deg);
+}
+
+.about {
+	grid-area: about;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.warning {
+	color: var(--semantic-color-text-warning);
+}
+
+.now {
+	color: var(--semantic-color-text-positive);
+}
+
+.details {
+	grid-template-columns: auto minmax(0, 1fr);
+	row-gap: var(--semantic-dimension-space-gap-x-small);
+	column-gap: var(--semantic-dimension-space-gap-medium);
+	inline-size: 100%;
+	padding-block: var(--semantic-dimension-space-gap-x-small) var(--semantic-dimension-space-gap-medium);
+	font: var(--semantic-typography-ui-secondary);
+	font-variant-numeric: tabular-nums;
+}
+
+.details .key {
+	color: var(--semantic-color-text-secondary);
+	font-weight: inherit;
+}
+
+.levels {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+}
+
+.retiring {
+	padding-block-end: var(--semantic-dimension-space-gap-small);
+}
+
+.quiet {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+/* In the narrowest panes a price stands below its model's name, and a detail below its own. */
+@container (max-width: 17rem) {
+	.row {
+		grid-template:
+			"name chevron"
+			"about about"
+			"price price" / minmax(0, 1fr) var(--semantic-dimension-size-icon-small);
+	}
+
+	.details {
+		grid-template-columns: minmax(0, 1fr);
+		row-gap: 0;
+	}
+
+	.details .key:not(:first-child) {
+		margin-block-start: var(--semantic-dimension-space-gap-x-small);
+	}
+}
+
+/* For screen readers alone. */
+.unseen {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}

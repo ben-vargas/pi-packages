@@ -9,7 +9,7 @@ import {
 	openAICompletionsApi,
 	type StreamOptions,
 } from "@earendil-works/pi-roam/v1/worker";
-import { OLLAMA_CLOUD_BASE_URL } from "../extensions/shared/catalog.ts";
+import { OLLAMA_CLOUD_BASE_URL, pricedAt } from "../extensions/shared/catalog.ts";
 import { guardedEvents } from "../extensions/shared/requests.ts";
 import { OLLAMA_CLOUD_NAME, OLLAMA_CLOUD_TYPE } from "./contract.ts";
 
@@ -45,8 +45,8 @@ export function ollamaCloudRequests(): Provider {
 		auth: { apiKey: { name: "API key", resolve: async () => undefined } },
 		getModels: () => [],
 		stream: (model, context, options) =>
-			guarded(model, options, (own) => stream(model, context, { ...options, ...own })),
+			guarded(model, options, (own) => stream(pricedAt(model), context, { ...options, ...own })),
 		streamSimple: (model, context, options) =>
-			guarded(model, options, (own) => streamSimple(model, context, { ...options, ...own })),
+			guarded(model, options, (own) => streamSimple(pricedAt(model), context, { ...options, ...own })),
 	};
 }

@@ -59,6 +59,32 @@ it("sends the chat request with the login's key and reads a tool call back", asy
 	assert.deepEqual(body.stream_options, { include_usage: true });
 });
 
+it("counts an answer at the price that applies when it starts", async (t) => {
+	const usage = { prompt_tokens: 1_000_000, completion_tokens: 1_000_000, total_tokens: 2_000_000 };
+	t.mock.method(
+		globalThis,
+		"fetch",
+		async () =>
+			new Response(
+				`data: ${JSON.stringify({ id: "1", choices: [{ index: 0, delta: { content: "Hi" }, finish_reason: "stop" }], usage })}\n\ndata: [DONE]\n\n`,
+				{ headers: { "content-type": "text/event-stream" } },
+			),
+	);
+	const id = "deepseek-v4.1-flash";
+	// As a worker gets it: JSON.
+	const definition = JSON.parse(JSON.stringify(offeredModels([{ ...LIVE, id }]).definitions.get(id)));
+	for (const [at, total] of [
+		["2026-12-30T13:00:00Z", 1.5],
+		["2026-12-30T19:00:00Z", 0.75],
+	] as const) {
+		t.mock.timers.enable({ apis: ["Date"], now: Date.parse(at) });
+		const answer = await ollamaCloudRequests().streamSimple(definition, transcript, { apiKey: "k" }).result();
+		t.mock.timers.reset();
+		assert.equal(answer.errorMessage, undefined);
+		assert.ok(Math.abs(answer.usage.cost.total - total) < 1e-9, `${at}: ${answer.usage.cost.total}`);
+	}
+});
+
 it("an error the request ends with doesn't hold the key, however it came", async (t) => {
 	const key = "ollama_secret_123456";
 	const failures: Record<string, () => Response> = {

@@ -9,7 +9,7 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ollamaCloudProvider, PROVIDER } from "../extensions/provider.ts";
 import { FACTS } from "../extensions/shared/facts.generated.ts";
-import { type Answer, details, fakeOllama } from "./fake.ts";
+import { type Answer, details, fakeOllama, pricingPage } from "./fake.ts";
 
 afterEach(() => {
 	vi.unstubAllGlobals();
@@ -87,6 +87,18 @@ describe("the model list", () => {
 		const next = await pi({ store });
 		await next.models.refresh({ allowNetwork: false });
 		expect(next.ids()).toEqual(["new-model"]);
+	});
+
+	it("keeps a newer model's price with the list, for the next start", async () => {
+		const page = pricingPage([["new-model", "$3", "$1", "$4"]]);
+		fakeOllama({ "new-model": details() }, { "/pricing": () => new Response(page) });
+		const first = await pi({ key: KEY });
+		await first.models.refresh();
+		expect(first.model("new-model").cost).toMatchObject({ input: 3, output: 4, cacheRead: 1 });
+		fakeOllama({});
+		const next = await pi({ store: first.store });
+		await next.models.refresh({ allowNetwork: false });
+		expect(next.model("new-model").cost).toMatchObject({ input: 3, output: 4, cacheRead: 1 });
 	});
 
 	it("keeps the last list when a refresh fails, and says why", async () => {
@@ -266,6 +278,20 @@ describe("a request", () => {
 		expect(body.max_tokens).toBeGreaterThan(200_000);
 		for (const field of ["store", "prompt_cache_key", "prompt_cache_retention", "max_completion_tokens", "provider"]) {
 			expect(body, field).not.toHaveProperty(field);
+		}
+	});
+
+	it("counts DeepSeek's off-peak price while it applies", async () => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		fakeOllama({}, { [chat]: answered });
+		const { models, model: find } = await pi({ key: KEY });
+		for (const [at, cached] of [
+			["2026-12-30T13:00:00Z", 0.006],
+			["2026-12-30T19:00:00Z", 0.003],
+		] as const) {
+			vi.setSystemTime(Date.parse(at));
+			const answer = await models.completeSimple(find("deepseek-v4.1-flash"), context);
+			expect(answer.usage.cost.cacheRead).toBeCloseTo((25 * cached) / 1e6, 12);
 		}
 	});
 

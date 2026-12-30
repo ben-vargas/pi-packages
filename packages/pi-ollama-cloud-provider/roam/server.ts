@@ -11,7 +11,13 @@ import {
 import { thingServer } from "@earendil-works/pi-roam/v1/server";
 import { CredentialFlows } from "@earendil-works/pi-roam/v1/server/auth";
 import { ModelDefinitions, setPromptCache } from "@earendil-works/pi-roam/v1/server/providers";
-import { ListValue, LoginValue, OllamaCloudAccount, serveOllamaCloudAccount } from "./account.ts";
+import {
+	ListValue,
+	LoginValue,
+	OllamaCloudAccount,
+	serveOllamaCloudAccount,
+	serveOllamaCloudModels,
+} from "./account.ts";
 import { OLLAMA_CLOUD_NAME, OLLAMA_CLOUD_TYPE, OllamaCloudProvider, type OllamaCloudProviderId } from "./contract.ts";
 import { ollamaCloudPlugin } from "./plugin.ts";
 import { ollamaCloudFlow, personOf, saveKey } from "./sign-in.ts";
@@ -33,6 +39,7 @@ const LISTED: ModelCatalog = { kind: "listed" };
 export default defineFacet((host, self) => {
 	serveOllamaCloudAccount(host);
 	serveOllamaCloudUsage(host);
+	serveOllamaCloudModels(host);
 	thingServer(host, OllamaCloudProvider, {
 		// Device policy may restrict making providers (by this kind's entry or the interface's).
 		policy: { restrict: {} },

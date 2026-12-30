@@ -90,6 +90,8 @@ describe("/ollama-cloud-models", () => {
 		expect(text).toContain("$0.125 in · $0.015 cached · $0.40 out");
 		pi.press("\x1b[B");
 		expect(pi.text()).toContain("ollama-cloud/deepseek-v4.1-flash");
+		expect(pi.text()).toContain("$0.30 in · $0.006 cached · $1.20 out");
+		expect(pi.text()).toContain("$0.15 in · $0.003 cached · $0.60 out (now)");
 		pi.press("\r");
 		await vi.waitFor(() => expect(pi.closed()).toBe(true));
 		expect(pi.setModel).toHaveBeenCalledWith(expect.objectContaining({ id: "deepseek-v4.1-flash" }));
@@ -144,20 +146,38 @@ describe("/ollama-cloud-models", () => {
 		expect(pi.shown()).toBe(true);
 	});
 
+	it("marks off-peak prices only while they apply, and shows a price looked up", async () => {
+		vi.setSystemTime(Date.parse("2026-12-30T13:00:00Z"));
+		const provider = ollamaCloudProvider();
+		const price = { input: 3, output: 4, cacheRead: 1 };
+		provider.live = () => [
+			...FACTS.models.filter(({ id }) => id === "deepseek-v4.1-flash"),
+			{ id: "new-model", contextWindow: 1000, images: false, reasons: false, price },
+		];
+		const pi = run((pi) => registerModelsCommand(pi, provider));
+		await pi.call();
+		expect(pi.text()).toContain("$0.60 out");
+		expect(pi.text()).not.toContain("(now)");
+		pi.press("\x1b[B");
+		expect(pi.text()).toContain("$3.00 in · $1.00 cached · $4.00 out");
+	});
+
 	it.each([
-		[80, 24],
-		[80, 20],
-		[100, 40],
-		[160, 60],
-	])("fits a terminal of %d by %d, with its hint and the whole of a retiring model's row", async (columns, rows) => {
+		[80, 24, "kimi-k2.6"],
+		[80, 20, "kimi-k2.6"],
+		[80, 20, "deepseek-v4-pro:0813"],
+		[100, 40, "deepseek-v4-pro:0813"],
+		[160, 60, "kimi-k2.6"],
+	])("fits a terminal of %d by %d, with its hint and the whole of %s's row", async (columns, rows, id) => {
 		const pi = models();
 		Object.assign(pi.terminal, { columns, rows });
-		pi.ctx.model = { provider: "ollama-cloud", id: "kimi-k2.6" };
+		pi.ctx.model = { provider: "ollama-cloud", id };
 		await pi.call();
 		const lines = pi.text(columns - 2).split("\n");
 		expect(lines.length).toBeLessThanOrEqual(Math.floor(rows * 0.92));
 		expect(lines.join("\n")).toContain("Esc closes");
-		expect(lines.find((line) => line.includes("→"))).toMatch(/kimi-k2\.6 .*retires Jan 7/);
+		expect(lines.find((line) => line.includes("→"))).toContain("retires Jan 7");
+		expect(lines.find((line) => line.includes("→"))).toContain(id);
 	});
 });
 

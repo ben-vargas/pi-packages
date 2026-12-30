@@ -1,4 +1,4 @@
-// The usage pane in the whole app: opened from the "+" menu and the command menu beside a session's chat, on a desktop and
+// The pane in the whole app, its usage and its models: opened from the "+" menu and the command menu beside a session's chat, on a desktop and
 // on a phone, for each kind of plan. A full page, since both menus are the app's. Runs with `PI_ROAM_BROWSER_TESTS=1`;
 // `PI_ROAM_SHOTS=<folder>` with it saves screenshots.
 
@@ -11,10 +11,10 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { BROWSER_SKIP, type Browser, DESKTOP, openPage, owner, PHONE, SHOTS } from "@earendil-works/pi-roam/v1/testing";
-import { balance, FakeOllama, made, PACKAGE, type Person, piOn, used } from "./support.ts";
+import { balance, details, FakeOllama, made, PACKAGE, type Person, piOn, used } from "./support.ts";
 
 const FIELD = "[contenteditable=true], textarea";
-const PANE = "[data-ollama-cloud-usage]";
+const PANE = "[data-ollama-cloud-pane]";
 const ITEM = "[data-coding-add-item='benvargas.ollama-cloud.usage']";
 const shows = (selector: string) => `document.querySelector("${selector}")?.checkVisibility() === true`;
 
@@ -95,14 +95,7 @@ it("shows an older plan's limits and requests by model, from both menus on a des
 			assert.ok(!text.includes(words), `no "${words}" in ${text}`);
 		await shot(browser, "ollama-usage-desktop");
 		await fresh();
-		await browser.click(FIELD);
-		await press(browser, "k", "KeyK", 75, process.platform === "darwin" ? 4 : 2);
-		await browser.wait("document.activeElement?.matches('input') === true");
-		await browser.call("Input.insertText", { text: "open ollama cloud usage" });
-		await browser.wait(
-			"document.querySelector('[role=option]')?.textContent.includes('Open Ollama Cloud usage') === true",
-		);
-		await press(browser, "Enter", "Enter", 13);
+		await command(browser, "Open Ollama Cloud usage");
 		await said(browser, "Total");
 		assert.equal(ollama.asked("/api/balance", key), 1, "opened twice, read once");
 		assert.deepEqual(browser.errors, []);
@@ -135,6 +128,124 @@ it("shows monthly and bought credits with cost and tokens, on a phone", { skip: 
 			assert.ok(text.includes(words), `"${words}" in ${text}`);
 		}
 		await shot(browser, "ollama-usage-phone");
+		assert.deepEqual(browser.errors, []);
+	} finally {
+		await page.close(context);
+	}
+});
+
+/** Opens the command menu and picks the command named `title`. */
+async function command(browser: Browser, title: string) {
+	await browser.click(FIELD);
+	await press(browser, "k", "KeyK", 75, process.platform === "darwin" ? 4 : 2);
+	await browser.wait("document.activeElement?.matches('input') === true");
+	await browser.call("Input.insertText", { text: title });
+	await browser.wait(
+		`document.querySelector('[role=option]')?.textContent.includes(${JSON.stringify(title)}) === true`,
+	);
+	await press(browser, "Enter", "Enter", 13);
+}
+
+/** Ollama's list and pricing page for the models' cases. */
+function manyModels() {
+	const vision = ["completion", "tools", "thinking", "vision"];
+	ollama.models = {
+		"deepseek-v4.1-flash:1214": details({ capabilities: vision }),
+		"glm-5.2": details({ retirement_on: "2099-01-07T00:00:00-08:00" }),
+		"mistral-large-4": details({ thinking: undefined, capabilities: vision }),
+		"unpriced-model": details({ capabilities: ["completion", "tools"], thinking: undefined }),
+	};
+}
+
+for (const [name, viewport, scheme] of [
+	["desktop", DESKTOP, "dark"],
+	["narrow", { ...DESKTOP, width: 820 }, "light"],
+	["phone", PHONE, "light"],
+] as const) {
+	it(`shows every model with its details, on a ${name} page`, { skip: BROWSER_SKIP }, async () => {
+		manyModels();
+		const key = `ollama_page_models_${name}.secret`;
+		const { page, browser, fresh } = await app([key], viewport, scheme);
+		try {
+			await fresh();
+			await opened(browser, "Weekly");
+			await browser.click("[data-ollama-cloud-side=models]");
+			const list = await said(browser, "unpriced-model");
+			for (const words of ["262K context", "Retiring", "Retires Jan 7, 2099", "not known yet", "$1.40 / $4.40"]) {
+				assert.ok(list.includes(words), `"${words}" in ${list}`);
+			}
+			assert.ok(list.indexOf("unpriced-model") < list.indexOf("glm-5.2"), "the retiring ones last");
+			await browser.click("[data-ollama-cloud-model='deepseek-v4.1-flash:1214'] button");
+			const open = await said(browser, "up to");
+			for (const words of [
+				"262,144 tokens",
+				"text and images",
+				"low",
+				"$0.30\u00a0in",
+				"$0.15\u00a0in · $0.003\u00a0cached",
+			]) {
+				assert.ok(open.includes(words), `"${words}" in ${open}`);
+			}
+			const wide = await browser.evaluate<number>(
+				`document.querySelector("[data-ollama-cloud-model] button span").getBoundingClientRect().width`,
+			);
+			assert.ok(wide >= 100, `a model's name has ${wide} px`);
+			await browser.wait(
+				`getComputedStyle(document.querySelector("[data-ollama-cloud-model] button[aria-expanded=true] svg")).transform === "matrix(0, 1, -1, 0, 0, 0)"`,
+			);
+			await shot(browser, `ollama-models-${name}`);
+			assert.equal(
+				await browser.evaluate(
+					`document.querySelector("${PANE}").scrollWidth <= document.querySelector("${PANE}").clientWidth`,
+				),
+				true,
+				"nothing to scroll sideways",
+			);
+			await browser.click("[data-ollama-cloud-images]");
+			await browser.wait(`!document.querySelector("${PANE}").innerText.includes("glm-5.2")`);
+			await browser.click(`${PANE} input[type=search]`);
+			await browser.call("Input.insertText", { text: "MISTRAL" });
+			await browser.wait(`document.querySelectorAll("[data-ollama-cloud-model]").length === 1`);
+			await browser.call("Input.insertText", { text: "x" });
+			await said(browser, "No model matches.");
+			await browser.click("[data-ollama-cloud-side=usage]");
+			await said(browser, "Weekly");
+			assert.deepEqual(browser.errors, []);
+		} finally {
+			await page.close(context);
+		}
+	});
+}
+
+it("opens at its models from the command menu, and stays there through a reload", { skip: BROWSER_SKIP }, async () => {
+	manyModels();
+	const { page, browser, fresh } = await app(["ollama_page_command.secret"], DESKTOP);
+	try {
+		await fresh();
+		await command(browser, "Open Ollama Cloud models");
+		await said(browser, "unpriced-model");
+		await browser.call("Page.reload", {});
+		await browser.wait(`document.readyState === "complete"`);
+		await said(browser, "unpriced-model");
+		await command(browser, "Open Ollama Cloud usage");
+		await said(browser, "Weekly");
+		assert.deepEqual(browser.errors, []);
+	} finally {
+		await page.close(context);
+	}
+});
+
+it("names each of several logins over its usage, and shows one list of models", { skip: BROWSER_SKIP }, async () => {
+	manyModels();
+	const { page, browser, fresh } = await app(["ollama_page_a.secret", "ollama_page_b.secret"], DESKTOP);
+	try {
+		await fresh();
+		await opened(browser, "Weekly");
+		await browser.wait(`document.querySelectorAll("[data-ollama-cloud-usage-from]").length === 2`);
+		await shot(browser, "ollama-usage-two-logins");
+		await browser.click("[data-ollama-cloud-side=models]");
+		await said(browser, "unpriced-model");
+		assert.equal(await browser.evaluate(`document.querySelectorAll("[data-ollama-cloud-models]").length`), 1);
 		assert.deepEqual(browser.errors, []);
 	} finally {
 		await page.close(context);
