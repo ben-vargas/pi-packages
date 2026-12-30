@@ -880,10 +880,36 @@ describe("/synthetic-quota command", () => {
 			const { customFn } = createCapturingCustomMock();
 			await getHandler(mockPi, "synthetic-quota")("", createMockCtx({}, customFn));
 			expect(createdTexts.join("\n").includes("  Weekly credits")).toBe(shown === "Weekly Credits");
-			const sections = createdTexts.filter((text) => text.includes("🗓")).join("\n");
+			const sections = createdTexts.filter((text) => text.includes("📅")).join("\n");
 			expect(sections).toContain(shown);
 			expect(sections).not.toContain(hidden);
 		}
+	});
+
+	it("starts every section with an icon two columns wide, so their titles line up", async () => {
+		const at = new Date(Date.now() + 3600_000).toISOString();
+		const bucket = { limit: 100, requests: 5, renewsAt: at };
+		const older = {
+			search: { hourly: bucket },
+			freeToolCalls: bucket,
+			weeklyTokenLimit: { nextRegenAt: at, percentRemaining: 50 },
+			rollingFiveHourLimit: { nextTickAt: at, tickPercent: 0.05, remaining: 90, max: 100, limited: false },
+		};
+		createdTexts = [];
+		for (const answer of [older, { subscription: bucket }]) {
+			const mockPi = createMockPi();
+			registerSyntheticQuotaCommand(mockPi as unknown as ExtensionAPI);
+			vi.mocked(fetch).mockResolvedValue({
+				ok: true,
+				json: vi.fn().mockResolvedValue(answer),
+			} as unknown as Response);
+			const { customFn } = createCapturingCustomMock();
+			await getHandler(mockPi, "synthetic-quota")("", createMockCtx({}, customFn));
+		}
+		const icons = createdTexts.flatMap((text) => /^(\p{Extended_Pictographic}\uFE0F?) {2}/u.exec(text)?.[1] ?? []);
+		expect(icons).toHaveLength(5);
+		// Terminals draw the others, such as the spiral calendar, one column wide.
+		for (const icon of icons) expect(icon).toMatch(/^\p{Emoji_Presentation}$/u);
 	});
 
 	it("keeps the API key out of an error that quotes it", async () => {

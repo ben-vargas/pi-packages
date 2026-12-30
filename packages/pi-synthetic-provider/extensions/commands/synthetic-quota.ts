@@ -194,11 +194,11 @@ export function registerSyntheticQuotaCommand(pi: ExtensionAPI): void {
 							sections.push(renderBucket("Subscription", quota.subscription, "⚡"));
 						}
 						if (quota.rollingFiveHourLimit) {
-							sections.push(renderRollingLimit("Rolling 5h Limit", quota.rollingFiveHourLimit, "⏱"));
+							sections.push(renderRollingLimit("Rolling 5h Limit", quota.rollingFiveHourLimit, "⏳"));
 						}
 						if (weeklyLimit) {
 							const weeklyLabel = weeklyLimit === quota.weeklyTokenLimit ? "Weekly Token Limit" : "Weekly Credits";
-							sections.push(renderWeeklyLimit(weeklyLabel, weeklyLimit, "🗓"));
+							sections.push(renderWeeklyLimit(weeklyLabel, weeklyLimit, "📅"));
 						}
 						if (hasVisibleQuotaBucket(quota.search?.hourly)) {
 							sections.push(renderBucket("Search (hourly)", quota.search.hourly, "🔍"));
