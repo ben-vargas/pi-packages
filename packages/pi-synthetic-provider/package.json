@@ -1,6 +1,6 @@
 {
   "name": "@benvargas/pi-synthetic-provider",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "Synthetic (synthetic.new) model provider for the Pi CLI and Pi Roam, with a live model list, reasoning, vision and tools",
   "keywords": [
     "pi",

@@ -8,6 +8,10 @@ This is the Pi Roam half of [`@benvargas/pi-synthetic-provider`](https://github.
 
 It needs Pi Roam 1.12 or a later 1.x version. The way to install it depends on how you run Pi Roam: the desktop apps can't install `npm:` sources yet ([earendil-works/pi#13504](https://github.com/earendil-works/pi/issues/13504)).
 
+**It starts switched off.** After installing it any of these ways, switch on **Synthetic** on the Plugins page.
+
+If its models are gone after updating to 1.6.0, switch it on there too: that version turned it off for everyone who had never used its switch. Your login is kept.
+
 ### Mac app
 
 On the Plugins page, choose **Add plugin** and enter:
@@ -16,7 +20,7 @@ On the Plugins page, choose **Add plugin** and enter:
 git:github.com/ben-vargas/pi-packages@main
 ```
 
-Your Mac needs Git and npm installed. This installs every Pi Roam plugin in the repository, including ones added by later updates, and Pi Roam may offer an update when something other than this plugin changed. You can switch off the ones you don't want on the Plugins page. To get only this plugin, install it from npm as below.
+Your Mac needs Git and npm installed. This installs every Pi Roam plugin in the repository, including ones added by later updates, and Pi Roam may offer an update when something other than this plugin changed. Each starts switched off. To get only this plugin, install it from npm as below.
 
 ### Any app, from npm
 

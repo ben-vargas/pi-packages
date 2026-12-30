@@ -9,6 +9,7 @@ Pi packages can include extensions, skills, prompt templates, and themes. See th
 | Package | Type | Description |
 |---------|------|-------------|
 | [@benvargas/pi-synthetic-provider](./packages/pi-synthetic-provider/) | Extension, Pi Roam plugin | [Synthetic](https://synthetic.new) model provider with live discovery and a persistent catalog |
+| [@benvargas/pi-ollama-cloud-provider](./packages/pi-ollama-cloud-provider/) | Extension, Pi Roam plugin | [Ollama Cloud](https://ollama.com/cloud) model provider with a live model list, exact reasoning levels, prices and plan usage |
 | [@benvargas/pi-antigravity-image-gen](./packages/pi-antigravity-image-gen/) | Extension | Antigravity image generation (Gemini 3 Pro, inline rendering) |
 | [@benvargas/pi-exa-mcp](./packages/pi-exa-mcp/) | Extension | **Deprecated**, use Pi's built-in MCP support. Exa MCP tools — web search + code context |
 | [@benvargas/pi-firecrawl](./packages/pi-firecrawl/) | Extension | **Deprecated**, use Pi's built-in MCP support. Firecrawl tools — scrape, map, search |
@@ -34,7 +35,10 @@ These packages also work in Pi Roam, where they install as plugins:
 
 | Package | In Pi Roam |
 |---------|------------|
-| [@benvargas/pi-synthetic-provider](./packages/pi-synthetic-provider/roam/) | [Synthetic](https://synthetic.new) as a model provider, with a live, refreshable model list |
+| [@benvargas/pi-synthetic-provider](./packages/pi-synthetic-provider/roam/) | [Synthetic](https://synthetic.new) as a model provider, with a live, refreshable model list and your quota beside the chat |
+| [@benvargas/pi-ollama-cloud-provider](./packages/pi-ollama-cloud-provider/roam/) | [Ollama Cloud](https://ollama.com/cloud) as a model provider, with a live, refreshable model list and your plan's usage beside the chat |
+
+**They all start switched off.** After installing, switch on the ones you want on the Plugins page.
 
 ### Install all of them
 
@@ -44,7 +48,7 @@ In the Pi Roam Mac app, choose **Add plugin** on the Plugins page and enter:
 git:github.com/ben-vargas/pi-packages@main
 ```
 
-This needs Git and npm on your Mac. It installs every plugin in the table, and an update can add new ones, which usually start switched on. Switch off any you don't want on the Plugins page: Pi Roam doesn't load them, and they stay off through updates.
+This needs Git and npm on your Mac. It installs every plugin in the table, and an update can add new ones, also switched off. Pi Roam doesn't load a plugin that is off, and your choices stay through updates.
 
 ### Install just one
 
@@ -54,7 +58,7 @@ Pi Roam can't install part of a Git repository, and its desktop apps can't insta
 npm install --prefix ~/pi-plugins --omit=peer @benvargas/<package-name>
 ```
 
-Then choose **Add plugin** and enter its folder, `~/pi-plugins/node_modules/@benvargas/<package-name>`. Each package's Pi Roam README covers updating it and other ways to install.
+Then choose **Add plugin**, enter its folder, `~/pi-plugins/node_modules/@benvargas/<package-name>`, and switch it on. Each package's Pi Roam README covers updating it and other ways to install.
 
 ## Install All
 
@@ -85,6 +89,7 @@ Use the specific command from the table above for each package.
 
 ```bash
 pi install npm:@benvargas/pi-synthetic-provider
+pi install npm:@benvargas/pi-ollama-cloud-provider
 pi install npm:@benvargas/pi-antigravity-image-gen
 pi install npm:@benvargas/pi-themes
 pi install npm:@benvargas/pi-ancestor-discovery
@@ -115,6 +120,7 @@ pi remove npm:@benvargas/<package-name>
 
 ```bash
 pi remove npm:@benvargas/pi-synthetic-provider
+pi remove npm:@benvargas/pi-ollama-cloud-provider
 pi remove npm:@benvargas/pi-antigravity-image-gen
 pi remove npm:@benvargas/pi-exa-mcp
 pi remove npm:@benvargas/pi-firecrawl

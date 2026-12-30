@@ -2,6 +2,12 @@
 
 The Pi Roam plugin's changes. It shares its version with the package, whose Pi CLI extension has a [changelog of its own](https://github.com/ben-vargas/pi-packages/blob/main/packages/pi-synthetic-provider/CHANGELOG.md).
 
+## [1.6.0]
+
+### Changed
+
+- **Synthetic now starts switched off.** If you never used its switch, this update turns it off and its models are missing. Switch on **Synthetic** on the Plugins page: your login and settings are kept. If you did use its switch, your choice stays.
+
 ## [1.5.0]
 
 ### Added

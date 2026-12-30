@@ -29,16 +29,19 @@
     "ai",
     "ai-provider",
     "coding-assistant",
-    "synthetic"
+    "synthetic",
+    "ollama-cloud"
   ],
   "chord": {
     "plugins": [
-      "packages/pi-synthetic-provider/roam"
+      "packages/pi-synthetic-provider/roam",
+      "packages/pi-ollama-cloud-provider/roam"
     ]
   },
   "pi": {
     "extensions": [
       "./packages/pi-synthetic-provider/extensions/index.ts",
+      "./packages/pi-ollama-cloud-provider/extensions/index.ts",
       "./packages/pi-ancestor-discovery/extensions/index.ts",
       "./packages/pi-cut-stack/extensions/index.ts",
       "./packages/pi-openai-fast/extensions/index.ts",

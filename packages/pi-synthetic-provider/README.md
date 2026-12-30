@@ -78,7 +78,7 @@ See [Pi CLI details](#pi-cli-details) for how models are found when Synthetic ca
 git:github.com/ben-vargas/pi-packages@main
 ```
 
-This needs Git and npm on your Mac. It installs every Pi Roam plugin in this repository, now and in later updates. You can switch off the ones you don't want on the Plugins page.
+This needs Git and npm on your Mac. It installs every Pi Roam plugin in this repository. Then switch on **Synthetic**: since 1.6.0 it starts switched off, however you install it.
 
 **To install only this plugin**, use your own npm:
 
@@ -86,13 +86,15 @@ This needs Git and npm on your Mac. It installs every Pi Roam plugin in this rep
 npm install --prefix ~/pi-plugins --omit=peer @benvargas/pi-synthetic-provider
 ```
 
-Then choose **Add plugin** and enter `~/pi-plugins/node_modules/@benvargas/pi-synthetic-provider`.
+Then choose **Add plugin**, enter `~/pi-plugins/node_modules/@benvargas/pi-synthetic-provider`, and switch it on.
 
 **If you run Pi Roam on your own Node, with npm**, it can install the package itself. The desktop apps [can't do this yet](https://github.com/earendil-works/pi/issues/13504).
 
 ```bash
 pi-roam plugin install npm:@benvargas/pi-synthetic-provider
 ```
+
+**Are Synthetic's models gone after an update?** Version 1.6.0 turned the plugin off for everyone who had never used its switch. Switch it on again on the Plugins page: your login is kept.
 
 ### Add your API key
 
