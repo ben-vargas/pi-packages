@@ -72,6 +72,17 @@ It shows what your plan has: session and weekly limits for older plans, monthly 
 
 Every model has a row with its price now. Click it for its context size, output limit, image input, reasoning levels, and regular and off-peak price. You can search, or show only models that read images. Everyone who can see the provider can see its models.
 
+## Web search
+
+Agents can search the web and read web pages, PDFs included, through Ollama. This works with any model, not only Ollama's.
+
+**It's off until you turn it on:** open the provider in Settings and switch on **Web search for agents**. Only people who can manage the provider can change it. It applies to every session the provider applies to.
+
+- Each search or page uses a little of the account's plan.
+- What agents search for, and the addresses of the pages they read, go to Ollama. It reads the pages from its own servers, so it can't reach pages on your network or behind a login.
+- A search gives the start of each result, and long pages come in parts, so they don't fill up a conversation.
+- If several logins with web search on apply to a session, its agents use the nearest one.
+
 ## The model list
 
 - The list is Ollama's own: every Ollama Cloud chat model that can use tools, with its context size, image input and exact reasoning levels.

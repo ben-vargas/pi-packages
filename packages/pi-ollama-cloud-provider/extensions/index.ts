@@ -8,6 +8,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { registerModelsCommand } from "./commands/models.ts";
 import { registerUsageCommand } from "./commands/usage.ts";
+import { registerWebTools } from "./commands/web.ts";
 import { ollamaCloudProvider } from "./provider.ts";
 
 export default function (pi: ExtensionAPI): void {
@@ -15,4 +16,5 @@ export default function (pi: ExtensionAPI): void {
 	pi.registerProvider(provider);
 	registerModelsCommand(pi, provider);
 	registerUsageCommand(pi);
+	registerWebTools(pi);
 }

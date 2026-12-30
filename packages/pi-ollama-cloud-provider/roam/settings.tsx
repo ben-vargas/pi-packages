@@ -9,6 +9,7 @@ import {
 	type MakeProps,
 	RefreshIcon,
 	RowList,
+	SwitchRow,
 	type ThingSettingsProps,
 	useAction,
 	useMakeState,
@@ -24,7 +25,7 @@ const FLOW = flowOf(OllamaCloudProvider);
 
 /** What the status line reads, and what the Settings part reads. */
 export const STATUS_READ = ["info"] as const;
-export const SETTINGS_READ = ["info", "models", "modelsRefreshedAt"] as const;
+export const SETTINGS_READ = ["info", "models", "modelsRefreshedAt", "webTools"] as const;
 
 /** The Make step: only a sign-in started in this form enables Make. */
 export function OllamaCloudMake({ onState, blocked }: MakeProps<InputOf<typeof OllamaCloudProvider>>) {
@@ -60,18 +61,20 @@ export function OllamaCloudStatus({ held }: ThingSettingsProps<typeof OllamaClou
 	return <Text data-ollama-cloud-status={status}>{t(status === "signedIn" ? "signedIn" : "signInNeeded")}</Text>;
 }
 
-/** The Settings part: the models, their last refresh and Sign in again. */
+/** The Settings part: the models, their last refresh, the web tools' switch and Sign in again. */
 export function OllamaCloudSettings({
 	thing,
 	held,
 	readOnly,
 }: ThingSettingsProps<typeof OllamaCloudProvider, typeof SETTINGS_READ>) {
 	const { t } = useMessages(messages);
-	const { info, models, modelsRefreshedAt } = held.data;
+	const { info, models, modelsRefreshedAt, webTools } = held.data;
+	const switchWeb = readOnly ? undefined : held.can.switchWeb;
 	const manage = readOnly ? undefined : held.can.manage;
 	// An action each: a refresh under way never makes Sign in again busy, nor the other way round.
 	const refreshing = useAction(manage);
 	const signingIn = useAction(manage);
+	const switching = useAction(switchWeb);
 	return (
 		<Stack align="stretch" gap="small">
 			<RowList data={{ "data-ollama-cloud-settings": "" }}>
@@ -87,8 +90,21 @@ export function OllamaCloudSettings({
 					}
 					refreshedAt={modelsRefreshedAt}
 				/>
+				<SwitchRow
+					checked={webTools}
+					data={{ "data-ollama-cloud-web-tools": "" }}
+					description={t("webToolsLine")}
+					disabled={switching.pending}
+					label={t("webTools")}
+					onChange={
+						switchWeb === undefined
+							? undefined
+							: (on) => void switching.run((ctx) => switchWeb.setWebTools({ on }, ctx))
+					}
+				/>
 			</RowList>
 			<ErrorLine text={refreshing.error} />
+			<ErrorLine text={switching.error} />
 			{manage === undefined ? null : (
 				<div data-ollama-cloud-sign-in-again="">
 					{/* Only a sign-in started here, for this login: one of another form (a Make in another tab) is not its. */}

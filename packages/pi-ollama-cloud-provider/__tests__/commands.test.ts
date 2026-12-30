@@ -63,15 +63,22 @@ function run(register: (pi: ExtensionAPI) => void) {
 beforeEach(() => vi.useFakeTimers({ toFake: ["Date"], now: Date.parse("2026-12-30T00:00:00Z") }));
 afterEach(() => {
 	vi.unstubAllGlobals();
+	vi.unstubAllEnvs();
 	vi.useRealTimers();
 });
 
-it("adds the provider and both commands, and asks nothing when it loads", () => {
+it("adds the provider and its commands, and asks nothing when it loads", () => {
+	// Away from the settings of whoever runs this.
+	vi.stubEnv("PI_CODING_AGENT_DIR", "/nonexistent");
 	const asked = fakeOllama({});
 	const pi = { registerProvider: vi.fn(), registerCommand: vi.fn(), on: vi.fn() };
 	extension(pi as unknown as ExtensionAPI);
 	expect(pi.registerProvider.mock.calls[0]?.[0]).toMatchObject({ id: "ollama-cloud", name: "Ollama Cloud" });
-	expect(pi.registerCommand.mock.calls.map(([name]) => name)).toEqual(["ollama-cloud-models", "ollama-cloud-usage"]);
+	expect(pi.registerCommand.mock.calls.map(([name]) => name)).toEqual([
+		"ollama-cloud-models",
+		"ollama-cloud-usage",
+		"ollama-cloud-web",
+	]);
 	expect(pi.on).not.toHaveBeenCalled();
 	expect(asked).toEqual([]);
 });

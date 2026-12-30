@@ -1,0 +1,238 @@
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { registerWebTools } from "../extensions/commands/web.ts";
+import { OllamaWeb, PAGE_LENGTH, pageText, RESULT_LENGTH, resultsText } from "../extensions/shared/web.ts";
+import { type Answer, fakeOllama } from "./fake.ts";
+
+const KEY = "0123456789abcdef.secretsecret";
+
+afterEach(() => {
+	vi.unstubAllGlobals();
+	vi.unstubAllEnvs();
+	vi.useRealTimers();
+});
+
+const web = () => new OllamaWeb("Sign in again.");
+const asks = (others: Record<string, Answer>) => fakeOllama({}, others);
+const page = (content: string, links: string[] = []) => ({ title: "A page", content, links });
+
+describe("a search", () => {
+	it("gives each result's start, and sends the key, the words and how many", async () => {
+		const asked = asks({
+			"/api/web_search": {
+				results: [
+					{ title: "One", url: "https://one.example/", content: "x".repeat(RESULT_LENGTH + 1) },
+					{ title: "Two", url: "https://two.example/", content: "short" },
+					{ title: "no address" },
+				],
+			},
+		});
+		const results = await web().search(KEY, { query: "  pi  ", maxResults: 99 });
+		expect(results.map(({ title, text, more }) => [title, text.length, more])).toEqual([
+			["One", RESULT_LENGTH, true],
+			["Two", 5, false],
+		]);
+		expect(resultsText(results)).toContain("2. Two\nhttps://two.example/\nshort");
+		expect(asked).toEqual([
+			{ path: "/api/web_search", key: KEY, body: { query: "pi", max_results: 10 }, redirect: "error" },
+		]);
+	});
+
+	it("says there is nothing, and refuses an empty one and an answer that is none", async () => {
+		asks({ "/api/web_search": { results: [] } });
+		expect(resultsText(await web().search(KEY, { query: "pi" }))).toBe("Nothing found.");
+		await expect(web().search(KEY, { query: "  " })).rejects.toThrow("something to search for");
+		asks({ "/api/web_search": { oops: 1 } });
+		await expect(web().search(KEY, { query: "pi" })).rejects.toThrow("couldn't be read");
+	});
+
+	it.each([
+		[401, /didn't accept the API key\. Sign in again\./],
+		[403, /plan may be used up/],
+		[429, /limit for web search is reached/],
+		[500, /can't answer right now \(HTTP status 500\)/],
+	])("explains HTTP status %d without Ollama's answer or the key", async (status, words) => {
+		asks({ "/api/web_search": () => new Response(`no: ${KEY}`, { status }) });
+		const error = await web()
+			.search(KEY, { query: "pi" })
+			.catch((reason: unknown) => reason);
+		expect(String(error)).toMatch(words);
+		expect(String(error)).not.toContain(KEY);
+	});
+
+	it("never gives the key back from what a page says", async () => {
+		asks({
+			"/api/web_search": { results: [{ title: KEY, url: `https://a.example/?k=${KEY}`, content: `see ${KEY}` }] },
+		});
+		expect(JSON.stringify(await web().search(KEY, { query: "pi" }))).not.toContain(KEY);
+	});
+
+	it("ends with its caller, and says when Ollama takes too long", async () => {
+		asks({ "/api/web_search": { results: [] } });
+		await expect(web().search(KEY, { query: "pi" }, AbortSignal.abort(new Error("left")))).rejects.toThrow("left");
+		const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation(() => AbortSignal.abort());
+		try {
+			await expect(web().search(KEY, { query: "pi" })).rejects.toThrow("didn't answer in time");
+		} finally {
+			timeout.mockRestore();
+		}
+	});
+});
+
+describe("a page", () => {
+	it("comes in parts of one read, its links with the first", async () => {
+		const whole = `${"a".repeat(PAGE_LENGTH - 1)}😀${"b".repeat(10)}`;
+		const asked = asks({ "/api/web_fetch": page(whole, ["https://link.example/"]) });
+		const reader = web();
+		const first = await reader.read(KEY, { url: " https://a.example/x " });
+		// Never half a character.
+		expect(first).toMatchObject({
+			from: 0,
+			length: whole.length,
+			next: PAGE_LENGTH - 1,
+			links: ["https://link.example/"],
+		});
+		expect(pageText(first)).toContain(`Read on with from: ${PAGE_LENGTH - 1}.`);
+		const second = await reader.read(KEY, { url: "https://a.example/x", from: first.next });
+		expect(first.text + second.text).toBe(whole);
+		expect(second).not.toHaveProperty("next");
+		expect(second.links).toEqual([]);
+		expect(asked.length).toBe(1);
+		await expect(reader.read(KEY, { url: "https://a.example/x", from: 10 ** 9 })).rejects.toThrow("has only");
+	});
+
+	it("is read again after ten minutes, and only the last ten are kept", async () => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		const asked = asks({ "/api/web_fetch": page("text") });
+		const reader = web();
+		await reader.read(KEY, { url: "https://a.example/" });
+		vi.advanceTimersByTime(9 * 60_000);
+		await reader.read(KEY, { url: "https://a.example/" });
+		expect(asked.length).toBe(1);
+		vi.advanceTimersByTime(60_000);
+		await reader.read(KEY, { url: "https://a.example/" });
+		expect(asked.length).toBe(2);
+		for (let n = 0; n < 10; n++) await reader.read(KEY, { url: `https://${n}.example/` });
+		await reader.read(KEY, { url: "https://a.example/" });
+		expect(asked.length).toBe(13);
+	});
+
+	it("has a whole web address, without a login in it", async () => {
+		const asked = asks({});
+		for (const url of ["a.example", "file:///etc/passwd", "javascript:1", ""]) {
+			await expect(web().read(KEY, { url }), url).rejects.toThrow("starting with https://");
+		}
+		await expect(web().read(KEY, { url: "https://me:pw@a.example/" })).rejects.toThrow("without a user name");
+		await expect(web().read(KEY, { url: `https://a.example/${"x".repeat(4000)}` })).rejects.toThrow("too long");
+		expect(asked).toEqual([]);
+		await expect(web().read(KEY, { url: "https://a.example/" })).rejects.toThrow("couldn't read this page");
+	});
+});
+
+describe("/ollama-cloud-web", () => {
+	let folder: string;
+	let file: string;
+	beforeEach(() => {
+		folder = mkdtempSync(join(tmpdir(), "ollama-cloud-web-"));
+		file = join(folder, "extensions", "pi-ollama-cloud-provider.json");
+		vi.stubEnv("PI_CODING_AGENT_DIR", folder);
+	});
+	afterEach(() => rmSync(folder, { recursive: true, force: true }));
+
+	const write = (text: string) => {
+		mkdirSync(dirname(file), { recursive: true });
+		writeFileSync(file, text);
+	};
+
+	type Tool = {
+		name: string;
+		execute: (id: string, args: object, signal: undefined, update: undefined, ctx: object) => Promise<object>;
+	};
+
+	/** A Pi starting with the extension: its tools, the active ones, and what it said. */
+	function start(key: string | undefined = KEY) {
+		const tools = new Map<string, Tool>();
+		let active = ["read"];
+		let command: ((args: string, ctx: object) => Promise<void>) | undefined;
+		const said: [string, string][] = [];
+		registerWebTools({
+			registerTool: (tool: Tool) => {
+				tools.set(tool.name, tool);
+				active.push(tool.name);
+			},
+			getActiveTools: () => [...active],
+			setActiveTools: (names: string[]) => (active = names),
+			registerCommand: (_name: string, { handler }: { handler: typeof command }) => (command = handler),
+		} as unknown as ExtensionAPI);
+		const ctx = {
+			modelRegistry: { getApiKeyForProvider: async () => key },
+			ui: { notify: (text: string, kind: string) => said.push([kind, text]) },
+		};
+		return {
+			tools,
+			said,
+			active: () => active,
+			run: (args: string) => command?.(args, ctx),
+			call: (name: string, args: object) => (tools.get(name) as Tool).execute("1", args, undefined, undefined, ctx),
+		};
+	}
+
+	const both = ["read", "ollama_web_search", "ollama_web_read"];
+
+	it("starts off with no tool at all, turns them on and off, and remembers", async () => {
+		const first = start();
+		expect(first.tools.size).toBe(0);
+		await first.run("");
+		expect(first.said.at(-1)?.[1]).toContain("is off");
+		await first.run("on");
+		expect(first.active()).toEqual(both);
+		expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ webTools: true });
+
+		const next = start();
+		expect(next.active()).toEqual(both);
+		await next.run("off");
+		expect(next.active()).toEqual(["read"]);
+		await expect(next.call("ollama_web_search", { query: "pi" })).rejects.toThrow("are off");
+		expect(start().tools.size).toBe(0);
+		await next.run("on");
+		expect(next.active()).toEqual(both);
+		await next.run("sideways");
+		expect(next.said.at(-1)?.[0]).toBe("warning");
+	});
+
+	it("searches and reads with the key Pi has, and says when there is none", async () => {
+		const asked = asks({
+			"/api/web_search": { results: [{ title: "One", url: "https://one.example/", content: "text" }] },
+			"/api/web_fetch": page("the page"),
+		});
+		const pi = start();
+		await pi.run("on");
+		expect(await pi.call("ollama_web_search", { query: "pi", max_results: 2 })).toMatchObject({
+			content: [{ text: expect.stringContaining("https://one.example/") }],
+		});
+		expect(await pi.call("ollama_web_read", { url: "https://one.example/" })).toMatchObject({
+			content: [{ text: expect.stringContaining("the page") }],
+		});
+		expect(asked.map(({ key }) => key)).toEqual([KEY, KEY]);
+		const without = start("");
+		await without.run("on");
+		expect(without.said.at(-1)).toEqual(["warning", expect.stringContaining("needs an API key")]);
+		await expect(without.call("ollama_web_search", { query: "pi" })).rejects.toThrow("/login ollama-cloud");
+	});
+
+	it("keeps what else is in its file, and leaves one it can't read alone", async () => {
+		write('{ "other": 1 }');
+		await start().run("on");
+		expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ other: 1, webTools: true });
+		write("{ broken");
+		const pi = start();
+		expect(pi.tools.size).toBe(0);
+		await pi.run("on");
+		expect(pi.active()).toEqual(both);
+		expect(pi.said.at(-1)).toEqual(["warning", expect.stringContaining("couldn't be saved")]);
+		expect(readFileSync(file, "utf8")).toBe("{ broken");
+	});
+});

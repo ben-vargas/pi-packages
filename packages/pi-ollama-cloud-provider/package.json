@@ -1,6 +1,6 @@
 {
   "name": "@benvargas/pi-ollama-cloud-provider",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Ollama Cloud model provider for the Pi CLI and Pi Roam, with a live model list, exact reasoning levels, vision, tools and plan usage",
   "keywords": [
     "pi",
@@ -41,7 +41,8 @@
     "@earendil-works/pi-ai": ">=1.12.0",
     "@earendil-works/pi-coding-agent": ">=1.12.0",
     "@earendil-works/pi-roam": "^1.12.0",
-    "@earendil-works/pi-tui": ">=1.12.0"
+    "@earendil-works/pi-tui": ">=1.12.0",
+    "typebox": "*"
   },
   "peerDependenciesMeta": {
     "@earendil-works/pi-ai": {
@@ -54,6 +55,9 @@
       "optional": true
     },
     "@earendil-works/pi-tui": {
+      "optional": true
+    },
+    "typebox": {
       "optional": true
     }
   },

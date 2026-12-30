@@ -1,12 +1,13 @@
 // The Ollama Cloud kind on the server: each thing over its account, its sign-in flow, and its models' definitions for the
-// sessions' workers. The things layer admits callers; nothing here checks one.
+// sessions' workers, and its web tools for agents. The things layer admits callers; nothing here checks one.
 
-import { defineFacet, type JsonValue } from "@earendil-works/pi-roam/v1";
+import { type Ctx, defineFacet, type JsonValue, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import {
 	DEFAULT_PROMPT_CACHE,
 	type ModelCatalog,
 	type ModelProviderInfo,
 	PromptCache,
+	type RequestAuth,
 } from "@earendil-works/pi-roam/v1/providers";
 import { thingServer } from "@earendil-works/pi-roam/v1/server";
 import { CredentialFlows } from "@earendil-works/pi-roam/v1/server/auth";
@@ -22,6 +23,7 @@ import { OLLAMA_CLOUD_NAME, OLLAMA_CLOUD_TYPE, OllamaCloudProvider, type OllamaC
 import { ollamaCloudPlugin } from "./plugin.ts";
 import { ollamaCloudFlow, personOf, saveKey } from "./sign-in.ts";
 import { serveOllamaCloudUsage } from "./usage-feed.ts";
+import { type WebLogin, WebTools, WebToolsValue } from "./web-tools.ts";
 
 /**
  * Each login's prompt cache settings, as every model provider has them. Ollama Cloud's models take none, so its Settings
@@ -40,13 +42,20 @@ export default defineFacet((host, self) => {
 	serveOllamaCloudAccount(host);
 	serveOllamaCloudUsage(host);
 	serveOllamaCloudModels(host);
+	const web = new WebTools();
 	thingServer(host, OllamaCloudProvider, {
 		// Device policy may restrict making providers (by this kind's entry or the interface's).
 		policy: { restrict: {} },
-		values: [LoginValue, ListValue, PromptCacheValue],
+		values: [LoginValue, ListValue, PromptCacheValue, WebToolsValue],
 		implement: ({ thing, caller, self }) => {
 			const account = self.get(OllamaCloudAccount, { provider: thing });
 			const promptCache = PromptCacheValue.at(self, thing);
+			const webTools = WebToolsValue.at(self, thing);
+			const webLogin = (ctx: Ctx<PiRoamPrincipal>): WebLogin => ({
+				provider: thing,
+				on: () => webTools.value.value,
+				key: async () => keyOf(await account.authorize({}, ctx)),
+			});
 			return {
 				info: self.derive(
 					[account.status],
@@ -67,6 +76,16 @@ export default defineFacet((host, self) => {
 				signInAgain: ({ attempt }, ctx) => account.signIn({ person: personOf(caller), attempt }, ctx),
 				refreshModels: (_args, ctx) => account.refresh({}, ctx),
 				setPromptCache: (change, ctx) => setPromptCache(promptCache, change, ctx),
+				webTools: webTools.value,
+				setWebTools: async ({ on }, ctx) => {
+					await webTools.update(() => on, ctx);
+					return null;
+				},
+				webSearch: (args, ctx) => web.search(webLogin(ctx), args, ctx),
+				webRead: async (args, ctx) => {
+					const page = await web.read(webLogin(ctx), args, ctx);
+					return { ...page, links: [...page.links] };
+				},
 			};
 		},
 		/** Stores the maker's key before the make commits; Secrets and the values go with the thing. */
@@ -87,3 +106,9 @@ export default defineFacet((host, self) => {
 		},
 	]);
 });
+
+/** The key of one request's auth, as this plugin's account gives it. */
+function keyOf({ auth }: RequestAuth): string {
+	if (auth.apiKey === undefined) throw new Error("ollama-cloud: a request's auth has no key");
+	return auth.apiKey;
+}
