@@ -4,7 +4,7 @@
   "private": true,
   "description": "Packages for Pi and plugins for Pi Roam",
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p packages/pi-synthetic-provider/tsconfig.roam.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p packages/pi-synthetic-provider/tsconfig.roam.json && tsc -p packages/pi-ollama-cloud-provider/tsconfig.roam.json",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
     "check": "npm run lint && npm run typecheck",

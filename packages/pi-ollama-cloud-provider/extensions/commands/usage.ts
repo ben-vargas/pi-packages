@@ -26,9 +26,9 @@ export function registerUsageCommand(pi: ExtensionAPI): void {
 				ctx.ui.notify(`No API key for Ollama Cloud. Run /login ${PROVIDER}, or set ${API_KEY_VARIABLE}`, "error");
 				return;
 			}
-			if (reader?.key !== key) reader = { key, usage: new UsageReader(key) };
+			if (reader?.key !== key) reader = { key, usage: new UsageReader() };
 			const { usage: read } = reader;
-			const [balance, usage] = await Promise.all([read.balance(), read.usage()]);
+			const [balance, usage] = await Promise.all([read.balance(() => key), read.usage(() => key)]);
 			if (balance.value === undefined) {
 				ctx.ui.notify(problemOf(balance), "error");
 				return;

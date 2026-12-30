@@ -1,0 +1,93 @@
+/* The usage pane: each login's limits and what was used, one under the other. */
+
+.pane {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-large);
+	height: 100%;
+	min-height: 0;
+	overflow: auto;
+	padding: var(--semantic-dimension-space-padding-medium);
+	background: var(--semantic-color-background-canvas);
+}
+
+.login {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.line {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+/* What stands at the end keeps to it where it wraps, in a narrow pane. */
+.line > :last-child:not(:first-child) {
+	text-align: end;
+}
+
+.limit {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	font: var(--semantic-typography-ui-secondary);
+	font-variant-numeric: tabular-nums;
+}
+
+.limit.line {
+	flex-direction: row;
+}
+
+/* As a bar's own name. */
+.name {
+	font: var(--semantic-typography-ui-primary);
+}
+
+.used {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.used table {
+	width: 100%;
+	border-collapse: collapse;
+	font: var(--semantic-typography-ui-secondary);
+	font-variant-numeric: tabular-nums;
+}
+
+.used th,
+.used td {
+	padding-block: var(--semantic-dimension-space-gap-x-small);
+	font-weight: inherit;
+	text-align: end;
+	vertical-align: baseline;
+}
+
+.used td,
+.used thead th:not(:first-child) {
+	padding-inline-start: var(--semantic-dimension-space-gap-small);
+}
+
+/* A long model name breaks rather than push the numbers out of a narrow pane. */
+.used th:first-child {
+	overflow-wrap: anywhere;
+	text-align: start;
+}
+
+.used thead {
+	color: var(--semantic-color-text-secondary);
+}
+
+.used tfoot :is(th, td) {
+	border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.quiet {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
