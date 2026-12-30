@@ -29,13 +29,27 @@ export interface OllamaCloudRequest {
 }
 
 /** The JSON Ollama Cloud answers `path` with. Throws `OllamaCloudHttpError`, or a plain error without an answer. */
-export async function requestOllamaCloud(path: string, { key, body, signal }: OllamaCloudRequest): Promise<unknown> {
+export async function requestOllamaCloud(path: string, request: OllamaCloudRequest): Promise<unknown> {
+	return ask(path, "application/json", request, (response) => response.json());
+}
+
+/** The page of Ollama's website at `path`. It gets no key. Throws as `requestOllamaCloud` does. */
+export async function readOllamaPage(path: string, signal: AbortSignal): Promise<string> {
+	return ask(path, "text/html", { signal }, (response) => response.text());
+}
+
+async function ask<T>(
+	path: string,
+	accept: string,
+	{ key, body, signal }: OllamaCloudRequest,
+	read: (response: Response) => Promise<T>,
+): Promise<T> {
 	let response: Response;
 	try {
 		response = await fetch(`${OLLAMA_CLOUD_HOST}${path}`, {
 			method: body === undefined ? "GET" : "POST",
 			headers: {
-				Accept: "application/json",
+				Accept: accept,
 				...(body === undefined ? {} : { "Content-Type": "application/json" }),
 				...(key === undefined ? {} : { Authorization: `Bearer ${key}` }),
 			},
@@ -54,7 +68,7 @@ export async function requestOllamaCloud(path: string, { key, body, signal }: Ol
 		throw new OllamaCloudHttpError(path.replace(/\?.*/, ""), response.status, retryAfterOf(response.headers));
 	}
 	try {
-		return await response.json();
+		return await read(response);
 	} catch (error) {
 		if (signal.aborted) throw error;
 		throw new Error(`Ollama Cloud's answer to ${path.replace(/\?.*/, "")} couldn't be read`);

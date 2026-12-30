@@ -81,7 +81,7 @@ describe("reading the live models", () => {
 		const known = { id: "known", contextWindow: 5000, images: true, reasons: true };
 		const models = await fetchLiveModels(signal(), [known]);
 		expect(models.map(({ id }) => id)).toEqual(["here", "known"]);
-		expect(models[1]).toBe(known);
+		expect(models[1]).toEqual(known);
 	});
 
 	it("asks for no more models once one couldn't be read", async () => {
@@ -184,12 +184,12 @@ describe("facts", () => {
 	});
 
 	it("never takes one tag's facts for another's, and stays within the context", () => {
-		expect(priceOf("oss:120b", facts)).toBeUndefined();
-		expect(priceOf("flash:lite", facts)).toBeUndefined();
+		expect(priceOf({ id: "oss:120b" }, facts)).toBeUndefined();
+		expect(priceOf({ id: "flash:lite" }, facts)).toBeUndefined();
 		expect(model("flash:lite").maxTokens).toBe(65_536);
 		expect(model("oss:120b")).toMatchObject({ maxTokens: 65_536, cost: { input: 0, output: 0 } });
 		expect(model("oss:120b", 32_000).maxTokens).toBe(32_000);
-		expect(priceOf("constructor", facts)).toBeUndefined();
+		expect(priceOf({ id: "constructor" }, facts)).toBeUndefined();
 	});
 
 	it("ship complete for every model of the first list", () => {
@@ -197,7 +197,7 @@ describe("facts", () => {
 		for (const { id, contextWindow } of FACTS.models) {
 			expect(FACTS.maxTokens[id], id).toBeGreaterThanOrEqual(1024);
 			expect(FACTS.maxTokens[id], id).toBeLessThanOrEqual(contextWindow);
-			expect(priceOf(id), id).toBeDefined();
+			expect(priceOf({ id }), id).toBeDefined();
 		}
 	});
 });

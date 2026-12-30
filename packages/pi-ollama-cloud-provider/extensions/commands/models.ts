@@ -4,6 +4,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { type SelectItem, SelectList, Spacer, Text } from "@earendil-works/pi-tui";
 import { type OllamaCloudProvider, PROVIDER } from "../provider.ts";
 import { type LiveModel, modelOf, priceOf, reasoningOf, retirementNotice } from "../shared/catalog.ts";
+import { isOffPeak, type OllamaCloudRates } from "../shared/prices.ts";
 import { bodyRows, showPanel } from "./overlay.ts";
 
 const NO_KEY = `Add an API key with /login ${PROVIDER}`;
@@ -47,8 +48,8 @@ export function registerModelsCommand(pi: ExtensionAPI, provider: OllamaCloudPro
 			await showPanel(ctx, 120, (tui, theme, done) => {
 				const list = new SelectList(
 					items,
-					// What the details (7), a blank row, one of scrolling and one of trouble leave.
-					Math.max(2, Math.min(items.length, bodyRows(tui.terminal.rows) - 10)),
+					// What the details (8), a blank row, one of scrolling and one of trouble leave.
+					Math.max(2, Math.min(items.length, bodyRows(tui.terminal.rows) - 11)),
 					{
 						selectedPrefix: (text) => theme.fg("accent", text),
 						selectedText: (text) => theme.fg("accent", text),
@@ -139,7 +140,7 @@ function detailsOf(
 	const own = modelOf(live);
 	const { thinkingLevelMap } = own;
 	const { contextWindow, maxTokens } = used ?? own;
-	const price = priceOf(live.id);
+	const price = priceOf(live);
 	const { sent } = reasoningOf(live);
 	const levels = Object.entries(thinkingLevelMap ?? {}).flatMap(([level, value]) => (value === null ? [] : [level]));
 	const notice = retirementNotice(live.retiresOn);
@@ -149,14 +150,16 @@ function detailsOf(
 		["Answer", `up to ${maxTokens.toLocaleString("en-US")} tokens`],
 		["Reads", live.images ? "text and images" : "text"],
 		["Reasoning", levels.length === 0 ? "no" : sent ? levels.join(", ") : "always, as the model decides"],
-		[
-			"Price",
-			price === undefined
-				? "not known yet"
-				: `${dollars(price.input)} in · ${dollars(price.cacheRead)} cached · ${dollars(price.output)} out`,
-		],
+		["Price", price === undefined ? "not known yet" : ratesOf(price)],
+		...(price?.offPeak === undefined
+			? []
+			: [["Off-peak", `${ratesOf(price.offPeak)}${isOffPeak(Date.now()) ? " (now)" : ""}`] as [string, string]]),
 		...(notice === undefined ? [] : [["Notice", noticeOf(notice)] as [string, string]]),
 	];
+}
+
+function ratesOf({ input, output, cacheRead }: OllamaCloudRates): string {
+	return `${dollars(input)} in · ${dollars(cacheRead)} cached · ${dollars(output)} out`;
 }
 
 /** "retires Jan 7" as a sentence about the model. */

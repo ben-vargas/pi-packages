@@ -77,6 +77,8 @@ export class FakeOllama {
 	models: Record<string, Answered | Answer> = { "first-model": details() };
 	/** Answers the list itself, over `models`. */
 	list: Answer | undefined;
+	/** The pricing page. */
+	pricing: Answer = () => 404;
 	readonly #balances = new Map<string, Answer>();
 	readonly #usages = new Map<string, Answer>();
 	readonly #asked: { readonly path: string; readonly key: string }[] = [];
@@ -104,6 +106,8 @@ export class FakeOllama {
 		switch (path) {
 			case "/api/tags":
 				return this.list?.() ?? { models: Object.keys(this.models).map((name) => ({ name })) };
+			case "/pricing":
+				return this.pricing();
 			case "/api/show": {
 				const model = this.models[(JSON.parse(String(body)) as { model: string }).model] ?? 404;
 				return typeof model === "function" ? (model as Answer)() : model;

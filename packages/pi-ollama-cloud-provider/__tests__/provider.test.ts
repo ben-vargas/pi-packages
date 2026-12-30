@@ -269,6 +269,20 @@ describe("a request", () => {
 		}
 	});
 
+	it("counts DeepSeek's off-peak price while it applies", async () => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		fakeOllama({}, { [chat]: answered });
+		const { models, model: find } = await pi({ key: KEY });
+		for (const [at, cached] of [
+			["2026-12-30T13:00:00Z", 0.006],
+			["2026-12-30T19:00:00Z", 0.003],
+		] as const) {
+			vi.setSystemTime(Date.parse(at));
+			const answer = await models.completeSimple(find("deepseek-v4.1-flash"), context);
+			expect(answer.usage.cost.cacheRead).toBeCloseTo((25 * cached) / 1e6, 12);
+		}
+	});
+
 	it.each([
 		["off, as none", model, undefined, "none"],
 		["on, as medium", { ...model, thinking: { values: [false, true] } }, "high", "medium"],

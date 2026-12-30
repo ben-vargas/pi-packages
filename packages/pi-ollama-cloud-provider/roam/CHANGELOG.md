@@ -2,6 +2,16 @@
 
 The Pi Roam plugin's changes. It shares its version with the package, whose Pi CLI extension has a [changelog of its own](https://github.com/ben-vargas/pi-packages/blob/main/packages/pi-ollama-cloud-provider/CHANGELOG.md).
 
+## [1.1.0]
+
+### Added
+
+- A model that is newer than your version of the plugin gets its price from [Ollama's pricing page](https://ollama.com/pricing). Before, it had none until the next release.
+
+### Fixed
+
+- DeepSeek models are counted at Ollama's off-peak price while that applies: outside 12:00–18:00 UTC on weekdays, and all weekend. Pi showed twice the cost then.
+
 ## [1.0.0]
 
 ### Added

@@ -72,12 +72,12 @@ It shows what your plan has: session and weekly limits for older plans, monthly 
 - Pi reads it when you sign in, then every four hours while a page or session is using the provider, and when you choose **Refresh models** in the provider's Settings.
 - A failed refresh keeps the last good list and is tried again after 15 minutes.
 - A model Ollama is about to remove says so in its name, such as "glm-5.2 (retires Jan 7)".
-- Output limits and prices aren't in Ollama's API, so they come with each version of the plugin. A model newer than your version works right away, with an output limit of 65,536 tokens and no price.
+- Prices and output limits aren't in Ollama's API, so they come with each version of the plugin. A model newer than your version works right away. Pi looks up its price on Ollama's pricing page, and limits its answers to 65,536 tokens until you update the plugin.
 
 ## Good to know
 
 - **Long answers:** each model may write as much as Ollama allows, which is about a million tokens for some. A model stuck in a loop could use a lot of your plan in one answer, so stop it if you see one.
-- **Costs** are what your use would come to at the regular prices on [ollama.com/pricing](https://ollama.com/pricing). With a plan, that isn't what you pay.
+- **Costs** are what your use would come to at the prices on [ollama.com/pricing](https://ollama.com/pricing), off-peak ones included. Model lists show the regular price. With a plan, that isn't what you pay.
 - **Your key** is encrypted in Pi's vault and deleted with the provider. The server hands it to a session's worker for each request. It goes only to `https://ollama.com`, and is never shown to people or in what agents read.
 
 ## Develop

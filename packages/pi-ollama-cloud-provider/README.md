@@ -154,14 +154,16 @@ Pi Roam has no such setting, so stop an answer that goes on for too long.
 
 ### Costs
 
-Pi shows what your use would cost at the regular prices on [ollama.com/pricing](https://ollama.com/pricing). With a plan, that isn't what you pay. Off-peak prices aren't counted.
+Pi shows what your use would cost at the prices on [ollama.com/pricing](https://ollama.com/pricing). With a plan, that isn't what you pay.
+
+DeepSeek models cost half as much outside 12:00–18:00 UTC on weekdays, and all weekend. Pi counts each answer at the price that applies when it starts. Model lists show the regular price; in the Pi CLI, `/ollama-cloud-models` shows both.
 
 ### How models are kept up to date
 
 - Pi reads the list from Ollama in the background, at most every four hours, once a key is set. Nothing waits for it.
 - The list is public, so your key isn't sent for it.
 - If reading it fails, Pi keeps the last list. The first time, it uses the list that comes with this package.
-- Ollama's API doesn't give output limits or prices, so those come with each version of this package. A model that is newer than your version works right away, with an output limit of 65,536 tokens and no price.
+- Ollama's API doesn't give prices or output limits, so those come with each version of this package. A model that is newer than your version works right away. Pi looks up its price on Ollama's pricing page, and limits its answers to 65,536 tokens until you update this package. If the page can't be read, the model has no price for now.
 
 ## Pi CLI details
 

@@ -2,17 +2,22 @@
  * Ollama Cloud's chat models, for both apps: read live from Ollama, and turned into what Pi needs to know of them.
  *
  * Ollama says which models there are, how much they read, whether they see images, how they reason and when they retire
- * (`LiveModel`). It doesn't say how much they can write or what they cost: `facts.generated.ts` does, and only that.
+ * (`LiveModel`). It doesn't say how much they can write or what they cost: `facts.generated.ts` does, and only that. What
+ * a model newer than those facts costs is looked up on Ollama's pricing page (`prices.ts`).
  */
 
 import { FACTS } from "./facts.generated.ts";
 import { isRecord, OLLAMA_CLOUD_HOST, OllamaCloudHttpError, requestOllamaCloud } from "./http.ts";
+import { fetchPrices, isOffPeak, type OllamaCloudPrice, type OllamaCloudRates, savedPrice } from "./prices.ts";
 
 /** The OpenAI-compatible address chat requests go to. */
 export const OLLAMA_CLOUD_BASE_URL = `${OLLAMA_CLOUD_HOST}/v1`;
 
 /** How many models' details are asked for at once. */
 const DETAILS_AT_ONCE = 8;
+
+/** How long the pricing page has: a list never waits longer for it. */
+const PRICES_MS = 4_000;
 
 /** The output limit of a model `facts.generated.ts` doesn't know: the lowest of any known one. */
 export const UNKNOWN_MAX_TOKENS = 65_536;
@@ -28,6 +33,8 @@ export interface LiveModel {
 	readonly thinking?: readonly (string | boolean)[] | undefined;
 	/** When Ollama removes it (ISO 8601). */
 	readonly retiresOn?: string | undefined;
+	/** What it costs, for a model `facts.generated.ts` has no price of. */
+	readonly price?: OllamaCloudPrice | undefined;
 }
 
 /** What `scripts/ollama-cloud-facts.ts` writes. */
@@ -41,12 +48,6 @@ export interface OllamaCloudFacts {
 	readonly models: readonly LiveModel[];
 }
 
-export interface OllamaCloudPrice {
-	readonly input: number;
-	readonly output: number;
-	readonly cacheRead: number;
-}
-
 export type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
 export type ThinkingLevelMap = Record<ThinkingLevel, string | null>;
 
@@ -57,10 +58,20 @@ export interface OllamaCloudModel {
 	reasoning: boolean;
 	thinkingLevelMap?: ThinkingLevelMap;
 	input: ("text" | "image")[];
-	cost: { input: number; output: number; cacheRead: number; cacheWrite: number };
+	cost: Cost;
 	contextWindow: number;
 	maxTokens: number;
 	compat: OllamaCloudCompat;
+	/** Its cost outside busy hours, in place of `regular` (`pricedAt`). Pi passes it on unread. */
+	offPeak?: { regular: Cost; cost: Cost };
+}
+
+/** What a model costs, in Pi's shape: US dollars per million tokens. */
+interface Cost {
+	input: number;
+	output: number;
+	cacheRead: number;
+	cacheWrite: number;
 }
 
 /**
@@ -91,6 +102,8 @@ export type OllamaCloudCompat = typeof OLLAMA_CLOUD_COMPAT & {
  * Reads every chat model that can use tools. A model listed but gone (404, 410) is left out. Anything else that fails
  * fails the whole read, so a list is never saved with models missing by accident. A model whose context size Ollama
  * doesn't say is as it was in `previous`, the list so far; a new one is left out, so it can't hold up all the others.
+ *
+ * Only where the facts have no price of a model is the pricing page read too. The list never fails for it.
  */
 export async function fetchLiveModels(signal: AbortSignal, previous: readonly LiveModel[] = []): Promise<LiveModel[]> {
 	const listed = await requestOllamaCloud("/api/tags", { signal });
@@ -134,7 +147,29 @@ export async function fetchLiveModels(signal: AbortSignal, previous: readonly Li
 	if (reason !== undefined) throw reason;
 	const models = ids.flatMap((id) => found.get(id) ?? []);
 	if (models.length === 0) throw new Error("Ollama Cloud listed no model Pi can use");
-	return models.sort((a, b) => a.id.localeCompare(b.id));
+	models.sort((a, b) => a.id.localeCompare(b.id));
+	return withPrices(models, signal, previous);
+}
+
+/** `models`, those the facts have no price of with the pricing page's; as in `previous` where it can't be read now. */
+async function withPrices(
+	models: LiveModel[],
+	signal: AbortSignal,
+	previous: readonly LiveModel[],
+): Promise<LiveModel[]> {
+	const unpriced = new Set(models.filter(({ id }) => priceOf({ id }) === undefined).map(({ id }) => id));
+	if (unpriced.size === 0) return models;
+	const prices = await fetchPrices(AbortSignal.any([signal, AbortSignal.timeout(PRICES_MS)])).catch(() => undefined);
+	const ids = new Set(models.map(({ id }) => id));
+	return models.map((model) => {
+		if (!unpriced.has(model.id)) return model;
+		const { price: _, ...rest } = model;
+		const price =
+			prices === undefined
+				? previous.find(({ id }) => id === model.id)?.price
+				: known(prices, model.id, (name) => ids.has(name));
+		return price === undefined ? rest : { ...rest, price };
+	});
 }
 
 /**
@@ -167,12 +202,13 @@ export function savedModels(rows: unknown): LiveModel[] | undefined {
 	const models = new Map<string, LiveModel>();
 	for (const row of rows as unknown[]) {
 		if (!isRecord(row)) return undefined;
-		const { id, contextWindow, images, reasons, thinking, retiresOn } = row;
+		const { id, contextWindow, images, reasons, thinking, retiresOn, price: saved } = row;
 		if (!isModelId(id) || models.has(id)) return undefined;
 		if (typeof contextWindow !== "number" || !Number.isSafeInteger(contextWindow) || contextWindow <= 0)
 			return undefined;
 		if (typeof images !== "boolean" || typeof reasons !== "boolean") return undefined;
 		const values = Array.isArray(thinking) ? thinking.filter(isThinkingValue) : [];
+		const price = savedPrice(saved);
 		models.set(id, {
 			id,
 			contextWindow,
@@ -180,6 +216,7 @@ export function savedModels(rows: unknown): LiveModel[] | undefined {
 			reasons,
 			...(values.length === 0 ? {} : { thinking: values }),
 			...(isDate(retiresOn) ? { retiresOn } : {}),
+			...(price === undefined ? {} : { price }),
 		});
 	}
 	return models.size === 0 ? undefined : [...models.values()];
@@ -215,34 +252,59 @@ function contextOf(info: unknown): number | undefined {
 /** `live` as Pi uses it, with what the facts know of it. */
 export function modelOf(live: LiveModel, facts: OllamaCloudFacts = FACTS): OllamaCloudModel {
 	const { map, sent } = reasoningOf(live);
-	const { input, output, cacheRead } = priceOf(live.id, facts) ?? { input: 0, output: 0, cacheRead: 0 };
+	const price = priceOf(live, facts) ?? { input: 0, output: 0, cacheRead: 0 };
+	const cost = costOf(price);
 	return {
 		id: live.id,
 		name: live.id,
 		reasoning: map !== undefined,
 		...(map === undefined ? {} : { thinkingLevelMap: map }),
 		input: live.images ? ["text", "image"] : ["text"],
-		cost: { input, output, cacheRead, cacheWrite: 0 },
+		cost,
 		contextWindow: live.contextWindow,
-		maxTokens: Math.min(known(facts.maxTokens, live.id, facts) ?? UNKNOWN_MAX_TOKENS, live.contextWindow),
+		maxTokens: Math.min(known(facts.maxTokens, live.id, isKnown(facts)) ?? UNKNOWN_MAX_TOKENS, live.contextWindow),
 		compat: { ...OLLAMA_CLOUD_COMPAT, supportsReasoningEffort: sent },
+		...(price.offPeak === undefined ? {} : { offPeak: { regular: cost, cost: costOf(price.offPeak) } }),
 	};
 }
 
-/** What model `id` costs; `undefined` where Ollama's pricing page didn't say when the facts were made. */
-export function priceOf(id: string, facts: OllamaCloudFacts = FACTS): OllamaCloudPrice | undefined {
-	return known(facts.prices, id, facts);
+function costOf({ input, output, cacheRead }: OllamaCloudRates): Cost {
+	return { input, output, cacheRead, cacheWrite: 0 };
+}
+
+/**
+ * `model`, a model of `modelOf`'s as Pi hands it back for a request at `at`, with what it costs then: Pi works out an
+ * answer's cost from it. A cost someone set themselves (`models.json`) stays.
+ */
+export function pricedAt<M extends { cost: Cost }>(model: M, at = Date.now()): M {
+	const { offPeak } = model as Pick<OllamaCloudModel, "offPeak">;
+	if (offPeak === undefined || !isOffPeak(at)) return model;
+	const { regular, cost } = offPeak;
+	const own = (["input", "output", "cacheRead", "cacheWrite"] as const).some((one) => model.cost[one] !== regular[one]);
+	return own ? model : { ...model, cost };
+}
+
+/** What a model costs: by the facts, else as it was looked up; `undefined` where neither says. */
+export function priceOf(
+	{ id, price }: Pick<LiveModel, "id" | "price">,
+	facts: OllamaCloudFacts = FACTS,
+): OllamaCloudPrice | undefined {
+	return known(facts.prices, id, isKnown(facts)) ?? price;
+}
+
+function isKnown(facts: OllamaCloudFacts): (name: string) => boolean {
+	return (name) => Object.hasOwn(facts.maxTokens, name);
 }
 
 /**
  * What `table` has for `id`, or for its family: `deepseek-v4.1-flash` for a dated `deepseek-v4.1-flash:1214`, `gemma4` for
  * a `gemma4:31b` priced by that name. A tag that is no date is another model than the family's own (`glm-5.4:lite`), and
- * one tag's entry never stands for another's (`gpt-oss:20b` and `gpt-oss:120b`).
+ * one tag's entry never stands for another's (`gpt-oss:20b` and `gpt-oss:120b`). `isModel`: whether a name is a model's.
  */
-function known<T>(table: Readonly<Record<string, T>>, id: string, facts: OllamaCloudFacts): T | undefined {
+function known<T>(table: Readonly<Record<string, T>>, id: string, isModel: (name: string) => boolean): T | undefined {
 	if (Object.hasOwn(table, id)) return table[id];
 	const [family = "", tag = ""] = id.split(":");
-	const same = /^\d{4,8}$/.test(tag) || !Object.hasOwn(facts.maxTokens, family);
+	const same = /^\d{4,8}$/.test(tag) || !isModel(family);
 	return same && Object.hasOwn(table, family) ? table[family] : undefined;
 }
 

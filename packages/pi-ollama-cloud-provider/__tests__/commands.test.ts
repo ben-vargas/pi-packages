@@ -90,6 +90,8 @@ describe("/ollama-cloud-models", () => {
 		expect(text).toContain("$0.125 in · $0.015 cached · $0.40 out");
 		pi.press("\x1b[B");
 		expect(pi.text()).toContain("ollama-cloud/deepseek-v4.1-flash");
+		expect(pi.text()).toContain("$0.30 in · $0.006 cached · $1.20 out");
+		expect(pi.text()).toContain("$0.15 in · $0.003 cached · $0.60 out (now)");
 		pi.press("\r");
 		await vi.waitFor(() => expect(pi.closed()).toBe(true));
 		expect(pi.setModel).toHaveBeenCalledWith(expect.objectContaining({ id: "deepseek-v4.1-flash" }));

@@ -3,7 +3,7 @@
 import type { OllamaCloudFacts } from "./catalog.ts";
 
 export const FACTS: OllamaCloudFacts = {
-	generatedAt: "2026-12-30T06:46:03.446Z",
+	generatedAt: "2026-12-30T07:24:07.595Z",
 	maxTokens: {
 		beam: 131072,
 		"deepseek-v4-pro:0813": 393216,
@@ -44,11 +44,21 @@ export const FACTS: OllamaCloudFacts = {
 			input: 1.32,
 			output: 3.96,
 			cacheRead: 0.044,
+			offPeak: {
+				input: 0.66,
+				output: 1.98,
+				cacheRead: 0.022,
+			},
 		},
 		"deepseek-v4.1-flash": {
 			input: 0.3,
 			output: 1.2,
 			cacheRead: 0.006,
+			offPeak: {
+				input: 0.15,
+				output: 0.6,
+				cacheRead: 0.003,
+			},
 		},
 		ergo: {
 			input: 1.1,
